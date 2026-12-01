@@ -37,6 +37,17 @@
   .gold-section .gold-result-group{grid-template-columns:1fr}
   .gold-section #resultsPointer .button,.gold-section #resultsAfterExample{width:100%}
 }
+ .gold-section .coin-research{margin:18px 0 0}
+.gold-section .coin-research>summary{padding:9px 0}
+.coin-research h4{margin:18px 0 6px}
+.coin-research h5{font-size:1rem;margin:12px 0 8px}
+.research-periods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.research-evidence{min-inline-size:0;border:1px solid var(--border);border-radius:8px;padding:12px;margin:0 0 12px;overflow-wrap:anywhere}
+.research-evidence legend{padding:0 4px;font-weight:700}
+.research-evidence .research-value{font-weight:750;color:var(--teal)}
+.research-evidence .field{margin-bottom:10px}
+.research-searches{padding-left:20px}
+@media(max-width:1040px){.research-periods{grid-template-columns:1fr}}
 .gold-section .faq{border-top:1px solid #d5e2df;padding:22px 0}.gold-section .faq h3{margin-bottom:6px}.gold-section .faq p{margin:0;color:#596e71}
 @media(max-width:850px){.gold-section .reference{grid-template-columns:1fr 1fr}.gold-section .reference-item:last-child{grid-column:1/-1}.gold-section .calc-layout{grid-template-columns:1fr}}
 @media(max-width:790px){.gold-section .two{grid-template-columns:1fr}.gold-section .grid{grid-template-columns:1fr}.gold-section .inputs{grid-template-columns:1fr}}
@@ -67,6 +78,48 @@
         <div class="field full hidden" id="otherOuncesWrap"><label for="otherOunces">Troy ounces of pure metal in EACH item</label><input id="otherOunces" type="number" min="0.0001" step="any" max="32.151" placeholder="For example: 0.75 — never a dollar price" inputmode="decimal"></div>
         <div class="field full hidden gentle" id="unknownOunces">If you don't know the metal content, <strong>don't guess.</strong> Ask the seller: “How many troy ounces of actual gold or silver are in each item? Please put it in writing.”</div>
       </div>
+      <details class="help coin-research" id="coinResearch">
+        <summary>Research This Coin's Value — Then and Now</summary>
+        <p>Use the exact product in Step 1. Compare the same mint, size, year, edition and condition. A listing, a completed sale and a written buyback offer each tell you something different.</p>
+        <div class="inputs">
+          <div class="field"><label for="researchPurchaseDate">When did you buy it?</label><input type="date" id="researchPurchaseDate"><div class="hint">Use the date on your receipt for historical searches.</div></div>
+          <div class="field"><label for="researchPurchasePrice">What did you pay in total (US dollars)?</label><input type="number" id="researchPurchasePrice" min="0.01" step="0.01" inputmode="decimal"><div class="hint">Use the actual total for the quantity in Step 1. Include the one-time charges you paid.</div></div>
+        </div>
+        <h4>Independent searches</h4>
+        <p class="hint" id="researchSearchHint">Enter the exact description, mint or maker, product type and fine-metal weight in Step 1 to search for the product.</p>
+        <ul class="research-searches">
+          <li id="researchSpotSearchRow" hidden><a id="researchSpotSearch" target="_blank" rel="noopener noreferrer">Search metal prices on the purchase date ↗</a></li>
+          <li id="researchDealerSearchRow" hidden><a id="researchDealerSearch" target="_blank" rel="noopener noreferrer">Search older dealer listings ↗</a></li>
+          <li id="researchOlderAuctionRow" hidden><a id="researchOlderAuction" target="_blank" rel="noopener noreferrer">Search completed auctions around the purchase date ↗</a></li>
+          <li id="researchRetailSearchRow" hidden><a id="researchRetailSearch" target="_blank" rel="noopener noreferrer">Search current dealer listings ↗</a></li>
+          <li id="researchSaleSearchRow" hidden><a id="researchSaleSearch" target="_blank" rel="noopener noreferrer">Search recent completed sales ↗</a></li>
+          <li id="researchOfferSearchRow" hidden><a id="researchOfferSearch" target="_blank" rel="noopener noreferrer">Search current dealer buyback offers ↗</a></li>
+          <li><a href="https://www.lbma.org.uk/prices-and-data/about-lbma-dauly-auction-prices" target="_blank" rel="noopener noreferrer">Learn about LBMA metal benchmarks ↗</a></li>
+        </ul>
+        <p class="hint">Opening a search sends the product details and, for historical searches, the purchase date to the search provider. Your purchase price, quantity and source notes stay in this page. Search results are leads. Check the original source before recording a price.</p>
+        <h4>Then vs. Now</h4>
+        <p>Enter amounts from sources you checked. Use US dollars per item for product prices, and US dollars per fine troy ounce for the historical metal price. Choose historical listings or sales close to your purchase date. For resale, record what the seller received or would receive after fees when the source states it. Leave values blank if you can’t verify the details.</p>
+        <p class="hint">The site does not retrieve or verify these prices. A difference from what you paid is a comparison only. It does not establish a realized loss or what you could sell for today.</p>
+        <p class="hint" id="researchPurchaseSummary"></p>
+        <p class="gentle" id="researchChanged" role="status" hidden>The product, purchase date or quantity changed. Review the original details or clear the research entries before comparing another purchase.</p>
+        <div class="research-periods">
+          <div><h5>Then</h5><div id="researchThen"></div></div>
+          <div><h5>Now</h5><div id="researchNow"></div></div>
+        </div>
+        <div class="actions"><button type="button" class="button secondary" id="saveCoinResearch">Save research notes (.txt)</button><button type="button" class="button secondary" id="clearCoinResearch">Clear research entries</button></div>
+        <template id="researchEvidence">
+          <fieldset class="research-evidence">
+            <legend></legend>
+            <p class="research-value"></p>
+            <p class="hint research-comparison"></p>
+            <div class="field"><label data-label="price"></label><input data-field="price" type="number" min="0.01" step="0.01" inputmode="decimal"></div>
+            <div class="field"><label data-label="type">Price type</label><select data-field="type"></select></div>
+            <div class="field"><label data-label="date"></label><input data-field="date" type="date"></div>
+            <div class="field"><label data-label="source">Source name and link or document reference</label><input data-field="source" type="text" maxlength="400" placeholder="For example, dealer name and listing URL"></div>
+            <p class="hint research-source"></p>
+          </fieldset>
+        </template>
+      </details>
       <div class="step-label spaced">Step 2 of 3 · What is the seller asking you to pay?</div>
       <div class="inputs">
         <div class="field full"><label for="priceType">Did the seller quote a price per item or for the whole order?</label><select id="priceType"><option value="percoin">Price for each item</option><option value="total">One total price for all items</option></select></div>
@@ -180,4 +233,4 @@
 <section id="story" class="section gold-section white"><div class="container"><div class="book"><div class="eyebrow">Why this guide exists</div><h2>A documented retirement rollover that changed how I think about risk</h2><p>In 2023, my wife and I moved approximately $300,000 of retirement savings into a self-directed precious-metals IRA. We believed we were protecting the money we had saved over a lifetime. It took repeated questions, invoices, valuations, and resale discussions to understand how much we had paid above the underlying metal value—and how uncertain recovering that difference could be.</p><p>My manuscript, <em>The Gold Rollover Trap: What You Aren't Told Before Moving a 401(k) Into Gold</em>, explains the experience, the records, the questions I wish we had asked, and the distinction between price and value. It is a personal case study, not a claim that every dealer or gold IRA is fraudulent.</p><p class="quote">“If I changed my mind tomorrow, what would someone actually pay me for what I'm buying today?”</p><p><strong>The book is available through an outside seller.</strong> <a href="https://www.amazon.com/dp/B0GKQBSPKC" rel="noopener noreferrer" target="_blank">View the published gold IRA book on Amazon</a>. Verify the current edition, description, and price on Amazon before purchasing. This site does not sell gold, recommend a dealer, or receive referral fees from precious-metals companies.</p></div></div></section>
 <section class="section gold-section sage" aria-labelledby="sources-heading"><div class="container narrow"><h2 id="sources-heading">Independent sources worth reading</h2><p>The U.S. Commodity Futures Trading Commission and FINRA publish free warnings and questions for people evaluating precious-metals purchases. Read those resources regardless of whether you buy a book.</p><div class="faq"><h3><a href="https://www.cftc.gov/LearnAndProtect/AdvisoriesAndArticles/Metals10Things.html" target="_blank" rel="noopener noreferrer">CFTC / FINRA: 10 Things to Ask Before Buying Physical Gold, Silver, or Other Metals</a></h3><p>Questions about spot price, spread, dealer revenue, buybacks and storage.</p></div><div class="faq"><h3><a href="https://www.cftc.gov/LearnAndProtect/metalsfrauds" target="_blank" rel="noopener noreferrer">CFTC: Precious Metal Frauds</a></h3><p>Investor warning signs and ways to research an offer.</p></div><div class="faq"><h3><a href="https://syndication.finra.org/content/investor-alert-self-directed-iras-and-risk-fraud" target="_blank" rel="noopener noreferrer">FINRA: Self-Directed IRAs and the Risk of Fraud</a></h3><p>Custodian responsibilities and investment risk.</p></div></div></section>
 <section class="section gold-section white" id="more"><div class="container"><h2>Other independent educational resources</h2><div class="grid"><div class="tile"><h3>Retirement planning scenarios</h3><p>Explore the effects of spending, inflation, portfolio assumptions, and uncertainty. A planning illustration—not personalized financial advice.</p><p><a href="../retirement/">See the retirement tools</a></p></div><div class="tile"><h3>Studying Scripture for yourself</h3><p>A guided set of questions, reflection prompts, and worksheets for people who want to engage directly with the Bible.</p><p><a href="../scripture/" target="_blank" rel="noopener noreferrer">Explore the Scripture guide and study journal</a></p></div><div class="tile"><h3>Technology investment decisions</h3><p>Independent thinking about the assumptions, requirements and risks that should be challenged before committing company resources. Try the existing technology assessment and see the proposed independent review.</p><p><a href="../technology/">Try technology decision tools</a></p></div></div></div></section>
-</main><footer class="site-footer"><div class="wrap footer-grid"><div><strong>BQLibrary</strong><p style="margin-top:10px;max-width:410px">A small library of independent tools and firsthand experience to help people ask better questions about money, technology and Scripture.</p><p class="micro" style="color:#cad7d3">Created by Jonathan Watson. No precious-metals dealer affiliations or commissions.</p></div><div><strong>Explore</strong><ul style="list-style:none;padding:0"><li><a href="../gold-ira/">Gold IRA price check</a></li><li><a href="../retirement/">Retirement planning</a></li><li><a href="../technology/">Technology decisions</a></li><li><a href="../scripture/">Scripture study</a></li></ul></div><div><strong>Our approach</strong><ul style="list-style:none;padding:0"><li><a href="../contact/">Contact</a></li><li><a href="../about/">About the author &amp; limitations</a></li><li><a href="../library/">Free downloads</a></li><li><a href="https://payhip.com/jewats99" target="_blank" rel="noopener noreferrer">Published store</a></li></ul></div></div><div class="wrap footer-bottom">© 2026 Jonathan Watson. Educational resources only, not individualized financial, investment, legal, tax, pastoral or professional advice. No account required for tools. External sellers handle their own purchases.</div></footer><script src="../assets/gold.js?v=beginner-check" defer></script><script src="../assets/dealer-comparison.js" defer></script></body></html>
+</main><footer class="site-footer"><div class="wrap footer-grid"><div><strong>BQLibrary</strong><p style="margin-top:10px;max-width:410px">A small library of independent tools and firsthand experience to help people ask better questions about money, technology and Scripture.</p><p class="micro" style="color:#cad7d3">Created by Jonathan Watson. No precious-metals dealer affiliations or commissions.</p></div><div><strong>Explore</strong><ul style="list-style:none;padding:0"><li><a href="../gold-ira/">Gold IRA price check</a></li><li><a href="../retirement/">Retirement planning</a></li><li><a href="../technology/">Technology decisions</a></li><li><a href="../scripture/">Scripture study</a></li></ul></div><div><strong>Our approach</strong><ul style="list-style:none;padding:0"><li><a href="../contact/">Contact</a></li><li><a href="../about/">About the author &amp; limitations</a></li><li><a href="../library/">Free downloads</a></li><li><a href="https://payhip.com/jewats99" target="_blank" rel="noopener noreferrer">Published store</a></li></ul></div></div><div class="wrap footer-bottom">© 2026 Jonathan Watson. Educational resources only, not individualized financial, investment, legal, tax, pastoral or professional advice. No account required for tools. External sellers handle their own purchases.</div></footer><script src="../assets/gold.js?v=beginner-check" defer></script><script src="../assets/coin-research.js" defer></script><script src="../assets/dealer-comparison.js" defer></script></body></html>
