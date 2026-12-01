@@ -4,7 +4,8 @@
   const money=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:2}).format(n);
   const percent=n=>new Intl.NumberFormat('en-US',{style:'percent',maximumFractionDigits:1}).format(n);
   const feeds={gold:null,silver:null};
-  let requestId=0;
+  let requestId=0, exampleActive=false;
+  const productFields=['productType','productName','productMaker','productYear','productCondition'];
   function show(id,visible){$(id).classList.toggle('hidden',!visible);}
   function selectedOunces(){let v=$('ounces').value;if(v==='unknown')return NaN;return v==='other'?Number($('otherOunces').value):Number(v);}
   function marketSpot(){return feeds[$('metal').value];}
@@ -26,47 +27,76 @@
     else if(!marketSpot()){$('spotHelp').textContent='Automatic prices are unavailable. You may manually type a current reference quote from a source you trust and check its date.';}
     else{$('spotHelp').textContent='Manual price: enter a current independent reference quote in US dollars per troy ounce, not the dealer coin price.';}
     $('timingHint').textContent=old?'We will NOT use today’s price. Enter the price from your original purchase date.':'We will use today’s reference metal price if available.';
-    $('priceLabel').textContent=$('priceType').value==='total'?'Seller’s price for ALL the coins together (US dollars)':'Seller’s price for ONE coin (US dollars)';
+    $('priceLabel').textContent=$('priceType').value==='total'?'Seller’s price for ALL the items together (US dollars)':'Seller’s price for ONE item (US dollars)';
     show('otherOuncesWrap',$('ounces').value==='other');show('unknownOunces',$('ounces').value==='unknown');
     update();
   }
-  function clearResults(message){show('resultBody',false);$('statusMessage').textContent=message;}
+  function updateBuybackSearch(){
+    if(!$('buybackSearch'))return;
+    const showSearch=$('buyback').value.trim()===''&&!$('buyback').validity.badInput;
+    show('buybackSearch',showSearch);
+    const [type,name,maker,year,condition]=productFields.map(id=>$(id).value.trim());
+    const ounces=selectedOunces();
+    const identified=showSearch&&type&&name&&maker&&Number.isFinite(ounces)&&ounces>=0.0001&&ounces<=32.151;
+    show('buybackSearchHint',!identified);
+    show('buybackLinks',Boolean(identified));
+    for(const [id,terms] of [['searchBuyback','dealer buyback sell to dealer'],['searchBuybackPolicy','dealer buyback policy selling fees']]){
+      if(!identified){
+        $(id).removeAttribute('href');
+        continue;
+      }
+      const product=[name,maker,$('metal').value,type,ounces+' troy oz',year,condition].filter(Boolean).join(' ');
+      const url=new URL('https://www.google.com/search');
+      url.searchParams.set('q',product+' '+terms);
+      $(id).href=url.href;
+    }
+  }
+  function showResults(visible){
+    for(const id of ['resultBody','resultsPointer','resultsAfterExample']){
+      if($(id))show(id,visible);
+    }
+  }
+  function clearResults(message){showResults(false);$('statusMessage').textContent=message;}
   function update(){
+    updateBuybackSearch();
     const qty=Number($('qty').value),ounces=selectedOunces(),spot=effectiveSpot();
     const rawPrice=$('price').value.trim(),price=Number(rawPrice),fees=$('fees').value.trim()===''?0:Number($('fees').value);
     const rawBuy=$('buyback').value.trim(),buyback=Number(rawBuy);
     const proceeds=buyback*qty;
-    if($('ounces').value==='unknown'){clearResults('First ask the seller how much actual gold or silver is in each coin. You should not have to guess.');return;}
-    if(!Number.isSafeInteger(qty)||qty<=0){clearResults('Enter how many coins are in the offer (a whole number).');return;}
-    if(!Number.isFinite(ounces)||ounces<0.0001){clearResults('Enter at least 0.0001 troy ounce of pure metal per coin. If you are unsure, choose “I don’t know.”');return;}
+    if($('ounces').value==='unknown'){clearResults('First ask the seller how much actual gold or silver is in each item. You should not have to guess.');return;}
+    if(!Number.isSafeInteger(qty)||qty<=0){clearResults('Enter how many items are in the offer (a whole number).');return;}
+    if(!Number.isFinite(ounces)||ounces<0.0001){clearResults('Enter at least 0.0001 troy ounce of pure metal per item. If you are unsure, choose “I don’t know.”');return;}
     if(ounces>32.151){clearResults('That amount of metal per coin is unusually large. For standard gold/silver coins, the weight is often 1, ½, ¼ or ⅒ troy ounce — not a dollar amount. Please check the coin’s fine-metal content on written product information. This calculator does not evaluate oversized specialty coins above one kilogram.');return;}
     if(!Number.isFinite(spot)||spot<0.01||$('spot').value.trim()===''){
-      clearResults($('timing').value==='past'?'Enter the metal reference price for the date you originally bought the coins.':'A current metal reference price is needed. If loading fails, check a trusted source and enter it manually.');return;
+      clearResults($('timing').value==='past'?'Enter the metal reference price for the date you originally bought the items.':'A current metal reference price is needed. If loading fails, check a trusted source and enter it manually.');return;
     }
-    if(rawPrice===''||!Number.isFinite(price)||price<0.01){clearResults('Enter the price that the seller is asking for the coin or group of coins.');return;}
+    if(rawPrice===''||!Number.isFinite(price)||price<0.01){clearResults('Enter the price that the seller is asking for the item or group of items.');return;}
     if($('fees').validity.badInput||!Number.isFinite(fees)||fees<0){clearResults('Enter a non-negative amount for upfront charges, or leave it blank.');return;}
     if($('buyback').validity.badInput||buyback<0||!Number.isFinite(proceeds)||proceeds>1e14){clearResults('Enter a valid non-negative resale quote, or leave it blank if you have none.');return;}
     const total=($('priceType').value==='total'?price:price*qty)+fees;
     const metal=qty*ounces*spot,extra=total-metal;
     if(!Number.isFinite(total)||!Number.isFinite(metal)||total>1e14||metal>1e14){clearResults('These values are too large to calculate reliably. Please check the numbers.');return;}
-    $('mathExplain').textContent='Calculation check:\n' + qty.toLocaleString('en-US') + ' coin(s) × ' + ounces.toLocaleString('en-US',{maximumFractionDigits:6}) + ' troy oz of pure metal × ' + money(spot) + ' per troy oz = ' + money(metal) + ' metal-reference value.\n' + (($('priceType').value==='total') ? money(price) + ' quoted for all coins' : qty.toLocaleString('en-US') + ' coin(s) × ' + money(price) + ' each') + (fees? ' + ' + money(fees) + ' upfront charges' : '') + ' = ' + money(total) + ' total cost.\nTotal cost − reference metal value = ' + money(extra) + '.';
+    $('mathExplain').textContent='Calculation check:\n' + qty.toLocaleString('en-US') + ' item(s) × ' + ounces.toLocaleString('en-US',{maximumFractionDigits:6}) + ' troy oz of pure metal × ' + money(spot) + ' per troy oz = ' + money(metal) + ' metal-reference value.\n' + (($('priceType').value==='total') ? money(price) + ' quoted for all items' : qty.toLocaleString('en-US') + ' item(s) × ' + money(price) + ' each') + (fees? ' + ' + money(fees) + ' upfront charges' : '') + ' = ' + money(total) + ' total cost.\nTotal cost − reference metal value = ' + money(extra) + '.';
     $('totalPrice').textContent=money(total);
     $('meltValue').textContent=money(metal);
     $('premiumValue').textContent=money(extra);
-    $('premiumPercent').textContent=(extra>=0?percent(extra/metal)+' above':' '+percent(-extra/metal)+' below')+' the value of the metal inside the coins. Includes any one-time costs entered.';
+    $('premiumPercent').textContent=(extra>=0?percent(extra/metal)+' above':' '+percent(-extra/metal)+' below')+' the value of the metal inside the items. Includes any one-time costs entered.';
     $('narrative').textContent=extra>=0
-      ?'In simple terms: if the metal inside these coins is worth '+money(metal)+' at the reference price, you would pay '+money(total)+'. The extra '+money(extra)+' covers premium and any upfront fees you entered. It does not mean that extra amount can be recovered when selling.'
-      :'At the reference metal price, the quoted total is below the calculated metal value. Verify the coin’s authenticity, actual fine-metal weight, completeness of fees, and whether this is a firm offer.';
+      ?'In simple terms: if the metal inside these items is worth '+money(metal)+' at the reference price, you would pay '+money(total)+'. The extra '+money(extra)+' covers premium and any upfront fees you entered. It does not mean that extra amount can be recovered when selling.'
+      :'At the reference metal price, the quoted total is below the calculated metal value. Verify the item’s authenticity, actual fine-metal weight, completeness of fees, and whether this is a firm offer.';
     if(rawBuy===''){
       $('gapValue').textContent='Not known';
       $('gapPercent').textContent='No dealer buyback quote supplied. Metal value alone cannot tell you what a dealer will pay.';
     }else{
       const diff=total-proceeds;
       $('gapValue').textContent=(diff>=0?money(diff)+' less than your cost':money(-diff)+' more than your cost');
-      $('gapPercent').textContent='Written offer for all '+qty+' coins: '+money(proceeds)+'. Difference: '+percent(Math.abs(diff/total))+' of your upfront cost; excludes any future selling charges.';
+      $('gapPercent').textContent='Written offer for all '+qty+' items: '+money(proceeds)+'. Difference: '+percent(Math.abs(diff/total))+' of your upfront cost; excludes any future selling charges.';
     }
-    $('statusMessage').textContent='Here is what the numbers mean. A lower markup is not automatically a good investment; also compare independent resale offers.';
-    show('resultBody',true);
+    const message=exampleActive
+      ?'FICTIONAL EXAMPLE ONLY: gold market reference $2,000 per troy ounce, two half-ounce coins offered at $2,400 each. Replace all sample amounts with your actual quote.'
+      :'Here is what the numbers mean. A lower markup is not automatically a good investment; also compare independent resale offers.';
+    if($('statusMessage').textContent!==message)$('statusMessage').textContent=message;
+    showResults(true);
   }
   async function getPrice(metal){
     const symbol=metal==='gold'?'XAU':'XAG';
@@ -105,18 +135,34 @@
     if($('timing').value==='today'&&!$('manualSpot').checked&&marketSpot()){$('spot').value=marketSpot().price.toFixed(2);}
     refreshControls();
   }
-  for(const id of ['qty','price','fees','buyback','spot','otherOunces'])$(id).addEventListener('input',update);
+  for(const id of ['qty','price','fees','buyback','spot','otherOunces'])$(id).addEventListener('input',()=>{exampleActive=false;update();});
   for(const id of ['timing','metal','ounces','priceType','manualSpot'])$(id).addEventListener('change',()=>{
+    exampleActive=false;
     if(id==='timing'||id==='metal'||(id==='manualSpot'&&!$('manualSpot').checked&&marketSpot()))$('spot').value='';
     refreshControls();
   });
+  for(const id of productFields)$(id)?.addEventListener('input',updateBuybackSearch);
+  for(const link of document.querySelectorAll('#premiumForm a[href="#price-check"]')){
+    link.addEventListener('click',event=>{
+      event.preventDefault();
+      const heading=$('price-check');
+      heading.focus({preventScroll:true});
+      heading.scrollIntoView({block:'start'});
+    });
+  }
   $('refreshPrices').addEventListener('click',refresh);
   $('showExample').addEventListener('click',()=>{
+    exampleActive=true;
+    for(const id of productFields){
+      if($(id))$(id).value='';
+    }
+    if($('productType'))$('productType').value='coin';
     $('timing').value='today';$('metal').value='gold';$('qty').value='2';$('ounces').value='0.5';$('priceType').value='percoin';$('price').value='2400';$('fees').value='0';$('buyback').value='';
     $('manualSpot').checked=true;$('spot').value='2000';refreshControls();
-    $('statusMessage').textContent='FICTIONAL EXAMPLE ONLY: gold market reference $2,000 per troy ounce, two half-ounce coins offered at $2,400 each. Replace all sample amounts with your actual quote.';
   });
+  $('premiumForm').addEventListener('submit',event=>event.preventDefault());
   $('premiumForm').addEventListener('reset',()=>setTimeout(()=>{
+    exampleActive=false;
     $('spot').value='';$('price').value='';$('buyback').value='';$('fees').value='';refreshControls();
   },0));
   refreshControls();refresh();
