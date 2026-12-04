@@ -1,46 +1,73 @@
-(()=>{
- 'use strict';
- const $=id=>document.getElementById(id);
- const questions=[
- ['The actual problem','Is the problem defined in operational terms, with evidence of its size and consequences?'],
- ['Expected results','Are proposed benefits, costs, time estimates and uncertainties supported rather than asserted?'],
- ['Cross-team effects','Have downstream groups, customer requirements and the people doing the work been involved?'],
- ['Data and integration','Has someone checked where required data comes from, who owns it and how it crosses systems?'],
- ['Alternatives','Has leadership compared doing nothing, fixing the process, simplifying scope or using an existing capability?'],
- ['Adoption and accountability','Is there an owner for implementation, training, exceptions, measuring results and ongoing support?']
- ];
- const el=$('techQuestions');
- for(let i=0;i<questions.length;i++){
-  const row=document.createElement('fieldset');row.style.cssText='border:0;border-bottom:1px solid #d5e2df;padding:0 0 17px;margin:0 0 17px';
-  const title=document.createElement('legend');title.style.cssText='font-weight:800;margin-bottom:8px';title.textContent=(i+1)+'. '+questions[i][0];row.appendChild(title);
-  const q=document.createElement('p');q.textContent=questions[i][1];q.style.cssText='margin:0 0 9px;color:#34494d';row.appendChild(q);
-  const choices=[['proven','Documented'],['unsure','Not sure'],['missing','Not addressed']];
-  for(const [value,label] of choices){const holder=document.createElement('label');holder.style.cssText='display:inline-flex;align-items:center;gap:5px;margin:3px 13px 3px 0;cursor:pointer;font-size:.9rem';const input=document.createElement('input');input.type='radio';input.name='question'+i;input.value=value;input.style.width='auto';holder.appendChild(input);holder.appendChild(document.createTextNode(label));row.appendChild(holder);}
-  el.appendChild(row);
- }
- function update(){
-  const needing=[], answered=[];
-  for(let i=0;i<questions.length;i++){
-   const selected=document.querySelector(`input[name="question${i}"]:checked`);
-   if(selected){answered.push(selected.value);if(selected.value!=='proven')needing.push(i);}
+(() => {
+  'use strict';
+
+  const get = id => document.getElementById(id);
+  const roles = [
+    ['CEO', [
+      'What business result should this investment improve, and what would tell us it hasn’t worked?',
+      'Which decisions will this system change, and who will be accountable for making them?',
+      'If we acquire a business, open a site, or change direction, what would be hard to adapt or unwind?',
+    ]],
+    ['CFO', [
+      'What will this cost over five years once we include integrations, internal staff time, upgrades, and downtime?',
+      'Who owns the savings estimate, and what happens to the business case if adoption or savings run behind plan?',
+      'What will it cost to leave, including exporting data, running two systems in parallel, and meeting contract terms?',
+    ]],
+    ['Project Manager', [
+      'What real work should users complete in a pilot before we agree the system meets requirements?',
+      'Which data cleanup, approvals, and integration tasks must happen first, and who owns each one?',
+      'If the launch fails halfway through, what is our rollback point and who decides when to use it?',
+    ]],
+    ['Manufacturing Manager', [
+      'If the network or an equipment connection goes down mid-shift, can operators keep producing safely and reconcile counts, scrap, and lot records when it comes back?',
+      'Can the system handle an unplanned changeover, rework, or a split lot while preserving traceability?',
+      'What does the workflow look like on our busiest shift, with gloves on, shared terminals, and a new operator covering the line?',
+    ]],
+    ['Quality and Compliance Manager', [
+      'Can we trace a finished lot back to its materials, process settings, and approvals after rework or splitting?',
+      'Who can change a specification, and can we prove which revision was in force when an item was made?',
+      'Can we produce audit evidence after an upgrade or vendor exit without relying on the vendor to retrieve it?',
+    ]],
+    ['IT and Security Lead', [
+      'Which systems must exchange data, and who notices and fixes a failed or duplicated transfer?',
+      'What can vendor support staff access, and how do we approve, log, and revoke that access?',
+      'Can we demonstrate that a backup restores the data and configuration we need within the time the business can tolerate?',
+    ]],
+    ['Procurement Manager', [
+      'Which promises from the demo need to become acceptance criteria or commitments in the contract?',
+      'Which features depend on optional modules, third-party licenses, or custom work?',
+      'What happens to support, pricing, and our data if the vendor changes ownership or discontinues the product?',
+    ]],
+    ['Frontline Supervisor', [
+      'What extra steps does this add during the busiest part of a shift, and what existing work can we drop?',
+      'How does a new hire or temporary worker handle an exception without needing a supervisor at every step?',
+      'Can the next shift see what was done, what is on hold, and what needs attention without chasing a person or a spreadsheet?',
+    ]],
+  ];
+
+  const role = get('techRole');
+  const list = get('techList');
+  roles.forEach(([label], index) => role.add(new Option(label, String(index))));
+  function showRole() {
+    const selected = role.value === '' ? null : roles[role.value];
+    list.replaceChildren();
+    get('techResults').classList.toggle('hidden', !selected);
+    get('techRoleHeading').textContent = selected ? selected[0] : '';
+    get('techStatus').textContent = selected
+      ? 'Three requirements questions are ready.'
+      : 'Choose a role to see its three questions.';
+    if (!selected) return;
+    for (const question of selected[1]) {
+      const item = document.createElement('li');
+      item.textContent = question;
+      list.appendChild(item);
+    }
   }
-  if(!answered.length){$('techResults').classList.add('hidden');$('techStatus').textContent='Mark at least one question to see your checklist.';return;}
-  $('techResults').classList.remove('hidden');$('techStatus').textContent=answered.length+' of '+questions.length+' questions answered. Missing responses are not assumed to be good or bad.';
-  $('techCount').textContent=needing.length+' of '+answered.length+' answered';
-  const list=$('techList');list.replaceChildren();
-  if(!needing.length){const li=document.createElement('li');li.textContent='All answered issues were marked documented. Consider reviewing the quality of the evidence before deciding.';list.appendChild(li);}
-  else for(const i of needing){const li=document.createElement('li');const strong=document.createElement('strong');strong.textContent=questions[i][0]+': ';li.appendChild(strong);li.appendChild(document.createTextNode(questions[i][1]));list.appendChild(li);}
- }
- el.addEventListener('change',update);
- $('techForm').addEventListener('reset',()=>setTimeout(update,0));
- $('techSample').addEventListener('click',()=>{
-  const vals=['proven','unsure','missing','unsure','missing','unsure'];
-  vals.forEach((v,i)=>document.querySelector(`input[name="question${i}"][value="${v}"]`).checked=true);
-  update();$('techStatus').textContent='FICTIONAL EXAMPLE loaded. These answers do not describe any real company.';
- });
- $('techPrint').addEventListener('click',()=>window.print());
- $('techEmail').addEventListener('click',()=>{
-  const message=$('techInquiry').value.trim(),status=$('techEmailStatus');
+  role.addEventListener('change', showRole);
+  get('techPrint').addEventListener('click', () => window.print());
+  showRole();
+ get('techEmail').addEventListener('click',()=>{
+  const message=get('techInquiry').value.trim(),status=get('techEmailStatus');
   if(message.length<25){status.textContent='Add two or three sentences about the decision and its deadline before preparing an inquiry.';return;}
   const address='contact@bqlibrary.org';
   const subject='Inquiry: Independent Organizational Readiness Review';
@@ -51,5 +78,4 @@
   draft.href=url;
   draft.click();
  });
- update();
 })();
