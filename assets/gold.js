@@ -110,6 +110,7 @@
   }
   async function refresh(){
     const id=++requestId;
+    document.dispatchEvent(new CustomEvent('bql-metal-prices',{detail:{loading:true}}));
     $('refreshPrices').disabled=true;
     for(const m of ['gold','silver']){
       $(m+'Live').textContent='Checking…';$(m+'Time').textContent='Contacting market feed';
@@ -132,6 +133,7 @@
       }
     }
     $('refreshPrices').disabled=false;
+    document.dispatchEvent(new CustomEvent('bql-metal-prices',{detail:{...feeds}}));
     if($('timing').value==='today'&&!$('manualSpot').checked&&marketSpot()){$('spot').value=marketSpot().price.toFixed(2);}
     refreshControls();
   }
