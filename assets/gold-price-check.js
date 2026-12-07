@@ -3,6 +3,104 @@
   const $ = id => document.getElementById('pc-' + id);
   const root = document.getElementById('purchase-check');
   if (!root) return;
+  const legacy = document.getElementById('calculator');
+  let legacyTarget = null;
+
+  function requestLegacy(hash) {
+    const target = document.getElementById(hash.slice(1));
+    if (!legacy.hidden) return;
+    if (!target || !legacy.contains(target)) {
+      legacyTarget = null;
+      $('legacy-note').hidden = true;
+      return;
+    }
+    legacyTarget = target;
+    $('legacy-note').hidden = false;
+    root.querySelector('input[name="pc-mode"]').focus({preventScroll:true});
+    root.scrollIntoView();
+  }
+  document.addEventListener('click',event => {
+    const anchor = event.target.closest('a[href^="#"]');
+    if (anchor && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) requestLegacy(anchor.hash);
+  });
+  window.addEventListener('hashchange',() => requestLegacy(location.hash));
+
+  let nextField = 0;
+  function labelFields(container) {
+    for (const group of container.querySelectorAll('.pc-field')) {
+      const input = group.querySelector('input, select');
+      if (!input.id) input.id = 'pc-field-' + (++nextField);
+      group.querySelector('label').htmlFor = input.id;
+    }
+  }
+
+  // A single disclosure stays open while a mouse or keyboard user explores it.
+  let activeInfo = null;
+  const infoAt = node => node?.closest?.('.pc-info');
+  function positionInfo() {
+    if (!activeInfo) return;
+    if (!activeInfo.isConnected) { closeInfo(); return; }
+    const anchor = activeInfo.querySelector(':scope > summary').getBoundingClientRect();
+    const panel = activeInfo.querySelector(':scope > div');
+    const left = Math.max(8,Math.min(anchor.left + (anchor.width - panel.offsetWidth) / 2,
+      document.documentElement.clientWidth - panel.offsetWidth - 8));
+    const roomBelow = innerHeight - anchor.bottom - 8;
+    const roomAbove = anchor.top - 8;
+    const below = panel.scrollHeight <= roomBelow || roomBelow >= roomAbove;
+    panel.style.maxHeight = Math.max(56,below ? roomBelow : roomAbove) + 'px';
+    panel.style.left = left + 'px';
+    panel.style.top = Math.max(8,below ? anchor.bottom : anchor.top - panel.offsetHeight) + 'px';
+  }
+  function closeInfo() {
+    if (!activeInfo) return;
+    activeInfo.open = false;
+    activeInfo = null;
+  }
+  function openInfo(info) {
+    if (activeInfo !== info) {
+      closeInfo();
+      activeInfo = info;
+      info.open = true;
+    }
+    positionInfo();
+  }
+  root.addEventListener('pointerover',event => {
+    const info = infoAt(event.target);
+    if (event.pointerType === 'mouse' && info && !info.contains(event.relatedTarget)) openInfo(info);
+  });
+  root.addEventListener('pointerout',event => {
+    if (event.pointerType === 'mouse' && activeInfo && activeInfo.contains(event.target) &&
+        !activeInfo.contains(event.relatedTarget)) closeInfo();
+  });
+  root.addEventListener('focusin',event => {
+    if (event.target.matches('.pc-info > summary:focus-visible')) openInfo(event.target.parentElement);
+  });
+  root.addEventListener('focusout',event => {
+    if (activeInfo?.contains(event.target) && !activeInfo.contains(event.relatedTarget)) closeInfo();
+  });
+  root.addEventListener('click',event => {
+    const trigger = event.target.closest('.pc-info > summary');
+    if (!trigger) return;
+    event.preventDefault();
+    const info = trigger.parentElement;
+    if (info === activeInfo && event.pointerType !== 'mouse') closeInfo();
+    else openInfo(info);
+  });
+  root.addEventListener('toggle',event => {
+    if (activeInfo?.contains(event.target)) positionInfo();
+  },true);
+  document.addEventListener('pointerdown',event => {
+    if (activeInfo && !activeInfo.contains(event.target)) closeInfo();
+  });
+  document.addEventListener('keydown',event => {
+    if (event.key !== 'Escape' || !activeInfo) return;
+    if (activeInfo.contains(document.activeElement)) {
+      activeInfo.querySelector(':scope > summary').focus({preventScroll:true});
+    }
+    closeInfo();
+  });
+  window.addEventListener('resize',positionInfo);
+  window.addEventListener('scroll',positionInfo,{passive:true});
 
   // Only these confirmed dealer product URLs explicitly identify the supported
   // bullion variants. Other variants and unfamiliar URLs stay manual.
@@ -96,6 +194,7 @@
   }
   function addLine() {
     const line = $('line-template').content.firstElementChild.cloneNode(true);
+    labelFields(line);
     line.dataset.id = String(++nextLine);
     field(line,'date').max = today();
     $('lines').append(line);
@@ -134,6 +233,17 @@
   function sync() {
     const mode = choice('mode');
     const timing = choice('timing');
+    legacy.hidden = !mode;
+    if (mode && legacyTarget) {
+      const target = legacyTarget;
+      legacyTarget = null;
+      $('legacy-note').hidden = true;
+      requestAnimationFrame(() => {
+        if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
+        target.focus({preventScroll:true});
+        target.scrollIntoView();
+      });
+    }
     $('timing').hidden = !mode;
     $('workspace').hidden = !mode || !timing;
     if ($('workspace').hidden) return;
@@ -389,8 +499,8 @@
     const key = dealerKey(row.dealer) + ':' + payment + ':' + price;
     const confirmed = state.checkout.get(key) || {};
     const group = element('div',null,box,'pc-fields');
-    const fees = checkoutField(group,'Mandatory fees (USD)',0,0.01,100000000,confirmed.fees);
-    const limit = checkoutField(group,'Quantity covered',1,1,1000000,confirmed.limit);
+    const fees = checkoutField(group,'Mandatory fees (USD)',0,0.01,100000000,confirmed.fees,'fees');
+    const limit = checkoutField(group,'Quantity covered',1,1,1000000,confirmed.limit,'limit');
     const results = element('div',null,box);
     function update() {
       const amounts = {fees:validNumber(fees),limit:validNumber(limit)};
@@ -402,10 +512,16 @@
     limit.addEventListener('input',update);
     update();
   }
-  function checkoutField(parent,title,min,step,max,value) {
-    const label = element('label',title,parent);
-    const input = element('input',null,label);
-    Object.assign(input,{type:'number',min,step,max,value:value ?? ''});
+  function checkoutField(parent,title,min,step,max,value,helpName) {
+    const group = element('div',null,parent,'pc-field');
+    const header = element('div',null,group,'pc-field-label');
+    const label = element('label',title,header);
+    const help = quoteForm.elements[helpName].closest('.pc-field').querySelector('.pc-info').cloneNode(true);
+    help.open = false;
+    header.append(help);
+    const input = element('input',null,group);
+    Object.assign(input,{id:'pc-field-' + (++nextField),type:'number',min,step,max,value:value ?? ''});
+    label.htmlFor = input.id;
     return input;
   }
   function premium(parent,item,price,label,quantity = 1) {
@@ -548,5 +664,8 @@
     sync();
   });
   addLine();
+  labelFields(root);
   showQuoteFields();
+  sync();
+  requestLegacy(location.hash);
 })();
