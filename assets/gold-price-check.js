@@ -4,6 +4,7 @@
   const root = document.getElementById('purchase-check');
   if (!root) return;
   const legacy = document.getElementById('calculator');
+  const math = window.BQLGoldDecision;
   let legacyTarget = null;
 
   function requestLegacy(hash) {
@@ -152,6 +153,9 @@
   let nextLine = 0;
   let feeds = {loading:true};
   const records = new Map();
+  const historyCache = new Map();
+  const historyProvider = 'https://alyawmgold.com/';
+  let historyRetryAfter = 0;
 
   function element(tag,content,parent,className) {
     const node = document.createElement(tag);
@@ -188,7 +192,7 @@
     const description = item ? item.name + ' · ' + item.variant : value(line,'description');
     const metal = value(line,'metal');
     const details = !item && choice('mode') === 'detailed'
-      ? ['mint','year','condition','size','purity'].map(key => value(line,key)).filter(Boolean) : [];
+      ? ['mint','year','condition','size','purity','form'].map(key => value(line,key)).filter(Boolean) : [];
     return {sku, description, metal, weight:item ? item.weight : number(line,'weight'),
       terms:description ? [description,...details,metal].join(' ') : ''};
   }
@@ -197,6 +201,7 @@
     labelFields(line);
     line.dataset.id = String(++nextLine);
     field(line,'date').max = today();
+    field(line,'altDate').max = today();
     $('lines').append(line);
     populateProducts(line);
     line.querySelector('.pc-remove').addEventListener('click',() => {
@@ -205,6 +210,7 @@
       sync();
       $('add-line').focus();
     });
+    line.querySelector('[data-history-fetch]').addEventListener('click',() => lookupHistory(line));
     return line;
   }
   function populateProducts(line) {
@@ -252,6 +258,7 @@
     const active = activeLines();
     $('plan').hidden = past;
     $('planned-quantity-row').hidden = !detailed;
+    $('quoted-price').hidden = past;
     $('add-line').hidden = !past || !detailed;
     for (const [index,line] of lines().entries()) {
       line.hidden = !active.includes(line);
@@ -264,8 +271,18 @@
       }
       line.querySelector('[data-detail]').hidden = !detailed || Boolean(item.sku);
       line.querySelector('[data-past]').hidden = !past;
+      line.querySelector('[data-alternative-note]').textContent = past
+        ? 'Use a retail observation from the purchase date, or mark your own assumption. The comparison uses the same metal and what you originally paid.'
+        : 'Compare the same metal with a separately sourced ordinary bullion product. Your budget or the quoted total sets the purchase amount.';
       line.querySelector('.pc-remove').hidden = index === 0;
       const purchaseDate = value(line,'date');
+      if (line.dataset.historyProvider && line.dataset.historyProvider !== item.metal + ':' + purchaseDate) {
+        field(line,'historical').value = '';
+        field(line,'historicalSource').value = '';
+        delete line.dataset.historyProvider;
+        delete line.dataset.reference;
+        line.querySelector('[data-history-status]').textContent = 'The date or metal changed. Look up the new date or enter another dated source.';
+      }
       searchLink(line.querySelector('[data-history-link]'),purchaseDate
         ? item.metal + ' historical spot price ' + purchaseDate + ' USD per troy ounce' : '');
     }
@@ -282,6 +299,144 @@
     if (feeds.loading || !quote || Date.now() - Date.parse(quote.updatedAt) > 24 * 3600e3) return null;
     return quote;
   }
+  function purchaseKey(item) {
+    return JSON.stringify([item.sku,item.terms,item.weight]);
+  }
+  function sourceLine(parent,title,source) {
+    sourceText(element('p',title + ': ',parent),source);
+  }
+  function renderAlternative(parent,line,budget,originalOunces,purchaseDate) {
+    const productName = value(line,'altProduct');
+    const kind = value(line,'altKind');
+    const source = value(line,'altSource');
+    const observed = value(line,'altDate');
+    const retail = number(line,'altUnit');
+    const fees = number(line,'altFees'), weight = number(line,'altWeight');
+    const result = originalOunces === null
+      ? math.affordability({budget,unit:retail,fees,weight})
+      : math.historicalAlternative({paid:budget,actualOunces:originalOunces,unit:retail,fees,alternativeWeight:weight});
+    if (!productName && !kind && retail === null) return;
+    element('h4',purchaseDate ? 'What the same money could have purchased' : 'Ordinary bullion alternative',parent);
+    const comparisonDate = purchaseDate || today();
+    const documented = kind === 'documented' && source && observed === comparisonDate;
+    if (!result || result.ounces === null || !productName || (!documented && kind !== 'assumed')) {
+      element('p','Enter the alternative name, retail price, fine-metal weight and fees. Documented prices need a source dated ' +
+        comparisonDate + '. You can also label your own assumption.',parent);
+      return;
+    }
+    element('p',productName + ' · ' + (documented ? 'User-entered documented retail price · ' + date(observed) : 'Hypothetical user-entered assumption') +
+      ' · ' + usd.format(retail) + ' per item',parent);
+    if (source) sourceLine(parent,'Retail source',source);
+    element('p',result.quantity + ' whole item(s) · ' + ounces.format(result.ounces) + ' fine troy oz · ' +
+      usd.format(result.cost) + ' total acquisition cost · ' + usd.format(result.remaining) + ' unspent',parent);
+    if (originalOunces !== null) {
+      const delta = result.ounceDifference;
+      element('p',ounces.format(Math.abs(delta)) + (delta < 0 ? ' fewer' : ' additional') +
+        ' fine troy oz relative to the original product.',parent);
+    }
+  }
+  function renderWrittenQuote(output,line,item,budget) {
+    const entry = $('quoted-price');
+    const keyed = entry.dataset.product;
+    const unit = validNumber($('quoted-unit'));
+    if (unit === null) { renderAlternative(output,line,budget,null); return; }
+    if (keyed !== purchaseKey(item) || !item.description || !item.weight) {
+      element('p','Identify the exact product and confirm its quote again after changing the product.',output);
+      return;
+    }
+    const fees = validNumber($('quoted-fees'));
+    const quantity = validNumber($('quoted-count'));
+    const source = $('quoted-source').value.trim();
+    const buybackSource = $('quoted-buyback-source').value.trim();
+    const manualReference = $('quoted-spot-source').value.trim();
+    const manualSpot = manualReference && validNumber($('quoted-spot'));
+    const current = currentPrice(item.metal);
+    const spot = manualSpot || current?.price;
+    const result = math.purchase({unit,fees,quantity,weight:item.weight,spot,
+      buyback:buybackSource ? validNumber($('quoted-buyback')) : null});
+    element('h3','Your entered dealer quote',output);
+    if (!result) {
+      element('p','Enter a valid quantity and confirmed fees, including zero when applicable.',output);
+      return;
+    }
+    if (source) sourceLine(output,'User-entered quote source',source);
+    else element('p','User-entered price. Source unconfirmed.',output);
+    element('p',usd.format(result.cost) + ' total acquisition cost · ' + usd.format(result.fees) + ' in fees · ' +
+      ounces.format(result.ounces) + ' fine troy oz',output);
+    if (result.metalValue !== null) {
+      element('p',usd.format(result.metalValue) + ' metal reference value · ' + signed(result.premium) +
+        ' above spot (' + result.premiumPercent.toFixed(1) + '%)',output);
+      if (manualSpot) sourceLine(output,'User-entered spot reference',manualReference);
+    } else element('p','Metal reference and premium unavailable. Enter a sourced spot price or try the live feed again.',output);
+    element('p','Break-even requires ' + usd.format(result.breakEven) + ' in net resale proceeds.',output);
+    if (result.buybackGap !== null) {
+      sourceLine(output,'User-entered written buyback evidence',buybackSource);
+      element('p','Acquisition cost minus documented net buyback: ' + signed(result.buybackGap),output);
+    } else element('p','Buyback spread needs a dated written quote for the same items and quantity.',output);
+    if (budget !== null) affordability(output,item,unit,fees,quantity);
+    const isBudget = choice('timing') === 'budget';
+    const budgetQuote = isBudget ? math.affordability({budget,unit,fees,limit:quantity,weight:item.weight}) : null;
+    renderAlternative(output,line,isBudget ? budget : result.cost,isBudget ? budgetQuote?.ounces ?? null : result.ounces);
+  }
+  async function lookupHistory(line) {
+    const button = line.querySelector('[data-history-fetch]');
+    const status = line.querySelector('[data-history-status]');
+    const purchaseDate = value(line,'date');
+    const metal = value(line,'metal');
+    const key = metal + ':' + purchaseDate;
+    const initial = [value(line,'historical'),value(line,'historicalSource')];
+    if (!math.calendarDate(purchaseDate) || purchaseDate > today()) {
+      status.textContent = 'Enter a valid purchase date on or before today.';
+      return;
+    }
+    if (Date.now() < historyRetryAfter) {
+      status.textContent = 'The provider requested a pause. Try again later or enter an independent dated source.';
+      return;
+    }
+    button.disabled = true;
+    status.textContent = 'Checking ' + purchaseDate + '…';
+    try {
+      const url = new URL('api/v1/history',historyProvider);
+      url.search = new URLSearchParams({metal:math.symbols[metal],interval:'daily',from:purchaseDate,to:purchaseDate});
+      let cached = historyCache.get(key);
+      if (!cached || Date.now() >= cached.expiry) {
+        const promise = fetch(url,{signal:AbortSignal.timeout(8000),credentials:'omit',referrerPolicy:'no-referrer'})
+          .then(response => {
+            if (response.status === 429) {
+              const retry = response.headers.get('Retry-After');
+              const delay = retry && /^\d+$/.test(retry) ? Number(retry) * 1000 : Date.parse(retry) - Date.now();
+              historyRetryAfter = Date.now() + Math.max(300000,Number.isFinite(delay) ? delay : 0);
+            }
+            if (!response.ok) throw Error('Historical feed unavailable');
+            return response.json();
+          }).then(data => math.historicalObservation(data,metal,purchaseDate))
+          .catch(() => ({status:'unavailable'}));
+        cached = {promise,expiry:Date.now() + 300000};
+        historyCache.set(key,cached);
+      }
+      const observation = await cached.promise;
+      if (!line.isConnected || key !== value(line,'metal') + ':' + value(line,'date') ||
+          initial[0] !== value(line,'historical') || initial[1] !== value(line,'historicalSource')) {
+        status.textContent = 'Inputs changed during lookup. Retrieve again for the current date and metal.';
+        return;
+      }
+      if (observation.status !== 'ok') {
+        const reason = {closed:'The source does not supply an eligible trading-day observation.',
+          missing:'The source returned no observation for this date.',invalid:'The historical response did not match the date, metal, or USD units.',
+          unavailable:'The historical price source could not be reached.'};
+        status.textContent = reason[observation.status] + ' Enter an independent dated price and source.';
+        return;
+      }
+      field(line,'historical').value = String(observation.price);
+      field(line,'historicalSource').value = historyProvider;
+      line.dataset.reference = key;
+      line.dataset.historyProvider = key;
+      status.textContent = 'Exact-date daily reference found for ' + purchaseDate + '.';
+      sync();
+    } finally {
+      button.disabled = false;
+    }
+  }
   function renderReference() {
     const output = $('summary');
     output.replaceChildren();
@@ -296,7 +451,8 @@
       element('span',(metal === 'gold' ? 'Gold' : 'Silver') + ': ' +
         (quote ? usd.format(quote.price) + ' (' + dateTime.format(new Date(quote.updatedAt)) + ')' : 'verified price unavailable') + '. ',status);
     }
-    if (choice('timing') === 'plan') {
+    $('download-check').hidden = false;
+    if (choice('timing') !== 'past') {
       const budget = validNumber($('budget'));
       const quote = currentPrice(product(lines()[0]).metal);
       element('h3','What your budget represents at spot',output);
@@ -304,6 +460,8 @@
         ? ounces.format(budget / quote.price) + ' fine troy ounces at spot for ' + usd.format(budget) + '.'
         : 'Enter a budget and choose a metal with an available spot price.',output);
       element('p','This is a theoretical weight before premiums and fees. Whole-item comparisons use dealer quotes below.',output,'fine');
+      renderWrittenQuote(output,lines()[0],product(lines()[0]),budget);
+      element('p','Metal content is one reference point. Seek a qualified numismatic appraisal for a collectible or graded coin when its market value matters.',output,'fine');
       return;
     }
     const totals = {paid:0,then:0,now:0};
@@ -321,15 +479,32 @@
         then:weight && purchaseDate && field(line,'date').validity.valid && sameReference && datedSpot && datedSource ? weight * datedSpot : null,
         now:weight && now ? weight * now.price : null};
       element('h3',item.description || 'Invoice item ' + (index + 1),output);
-      element('p',weight ? ounces.format(weight) + ' total fine troy oz' : 'Enter item quantity and fine-metal weight.',output);
-      element('p','Amount originally paid: ' + (amounts.paid === null ? 'enter the amount on your invoice' : usd.format(amounts.paid)),output);
+      const compare = element('div',null,output,'pc-grid pc-invoice-results');
+      const actual = element('div',null,compare);
+      const alternative = element('div',null,compare);
+      element('h4','What I actually bought',actual);
+      if (value(line,'originalDealer')) element('p','Original dealer: ' + value(line,'originalDealer'),actual);
+      element('p',weight ? quantity + ' item(s) · ' + ounces.format(weight) + ' total fine troy oz' : 'Enter item quantity and fine-metal weight.',actual);
+      element('p','Amount originally paid: ' + (amounts.paid === null ? 'enter the amount on your invoice' : usd.format(amounts.paid)),actual);
+      const includedFees = number(line,'includedFees');
+      if (includedFees !== null) element('p',amounts.paid !== null && includedFees > amounts.paid
+        ? 'Included fees cannot exceed the amount paid.' : 'Fees included in that total: ' + usd.format(includedFees),actual);
       if (amounts.then !== null) {
-        const note = element('p','Purchase-date metal value: ' + usd.format(amounts.then) + ' · ' + date(purchaseDate) + ' · User-entered reference: ',output);
-        sourceText(note,datedSource);
-      } else element('p','Purchase-date metal value unavailable. Enter the date, spot price and source for that metal and date.',output);
-      element('p','Current metal reference value: ' + (amounts.now === null ? 'unavailable' : usd.format(amounts.now)),output);
-      difference(output,'Paid minus purchase-date metal value',amounts.paid,amounts.then);
-      difference(output,'Current metal value minus amount paid',amounts.now,amounts.paid);
+        const fetched = line.dataset.historyProvider === item.metal + ':' + purchaseDate;
+        const note = element('p','Purchase-date metal value: ' + usd.format(amounts.then) + ' · ' + date(purchaseDate) + ' · ',actual);
+        if (fetched) link(note,'Data by AlyawmGold (daily reference)',historyProvider);
+        else {
+          element('span','User-entered reference: ',note);
+          sourceText(note,datedSource);
+        }
+      } else element('p','Purchase-date metal value unavailable. Enter the date, spot price and source for that metal and date.',actual);
+      element('p','Current metal reference value: ' + (amounts.now === null ? 'unavailable' : usd.format(amounts.now)),actual);
+      difference(actual,'Paid minus purchase-date metal value',amounts.paid,amounts.then);
+      difference(actual,'Current metal value minus amount paid',amounts.now,amounts.paid);
+      if (!purchaseDate || !field(line,'date').validity.valid || !value(line,'altProduct')) {
+        element('h4','What the same money could have purchased',alternative);
+        element('p','Enter an alternative retail price for the purchase date, or label an assumption.',alternative);
+      } else renderAlternative(alternative,line,amounts.paid,weight,purchaseDate);
       for (const key of Object.keys(totals)) {
         totals[key] += amounts[key] ?? 0;
         if (amounts[key] === null) complete[key] = false;
@@ -363,6 +538,7 @@
     }
     const checked = new Set();
     const unavailable = new Set();
+    const soldOut = new Set();
     const entries = new Map();
     for (const row of data.dealers) {
       if (typeof row.dealer !== 'string' || !dealerKey(row.dealer)) continue;
@@ -378,11 +554,13 @@
     for (const row of data.dealers_unavailable) {
       if (typeof row.dealer !== 'string' || !dealerKey(row.dealer)) continue;
       const key = dealerKey(row.dealer);
-      if (row.stock_status === 'out_of_stock' && recent(row.checked)) checked.add(key);
-      else unavailable.add(key);
+      if (row.stock_status === 'out_of_stock' && recent(row.checked)) {
+        checked.add(key);
+        soldOut.add(row.dealer);
+      } else unavailable.add(key);
     }
     for (const key of checked) unavailable.delete(key);
-    return {checked,unavailable,entries,credit:credit.href,asOf:data.data_as_of};
+    return {checked,unavailable,soldOut,entries,credit:credit.href,asOf:data.data_as_of};
   }
   async function getDealers() {
     const line = activeLine();
@@ -452,6 +630,7 @@
       link(status,'Data by Bullion Price Check',live.credit);
       element('span',' · Feed as of ' + dateTime.format(new Date(live.asOf)) +
         '. We show up to five advertised prices. The provider may earn dealer commissions. We exclude Agate Metals from automated retail comparisons because the provider’s operator works there. We count each dealer name once. Other ownership links have not been verified.',status);
+      if (live.soldOut.size) element('span',' Sold out at the time of the source check: ' + [...live.soldOut].join(', ') + '.',status);
     }
     const checked = new Set(live?.checked);
     const unavailable = new Set(live?.unavailable);
@@ -536,24 +715,22 @@
       element('p','Budget comparison needs a budget, confirmed fees (including zero) and the quantity covered.',parent,'fine');
       return;
     }
-    const cents = amount => Math.round(amount * 100);
-    const feeCents = cents(fees);
-    const unitCents = cents(price);
     const planned = choice('mode') === 'detailed' ? validNumber($('planned-quantity')) : null;
     if (planned) {
       if (planned <= limit) {
-        const planCost = (planned * unitCents + feeCents) / 100;
-        element('p','Total for your planned ' + planned + ': ' + usd.format(planCost) +
-          (budget !== null && planCost > budget ? ' · above budget' : ''),parent);
+        const plan = math.purchase({unit:price,fees,quantity:planned,weight:item.weight || 1});
+        if (plan) element('p','Total for your planned ' + planned + ': ' + usd.format(plan.cost) +
+          (budget !== null && plan.cost > budget ? ' · above budget' : ''),parent);
       } else element('p','Your planned quantity exceeds what this quote covers.',parent);
     }
     if (budget === null) return;
-    const max = Math.min(limit,Math.max(0,Math.floor((cents(budget) - feeCents) / unitCents)));
-    const cost = max ? (max * unitCents + feeCents) / 100 : 0;
+    const result = math.affordability({budget,unit:price,fees,limit,weight:item.weight});
+    if (!result) return;
+    const {quantity:max,cost} = result;
     element('p',max + ' whole item' + (max === 1 ? '' : 's') +
-      (item.weight ? ' · ' + ounces.format(max * item.weight) + ' fine troy oz' : ''),parent);
-    element('p','Mandatory fees: ' + usd.format(max ? fees : 0) + ' · Total acquisition cost: ' + usd.format(cost),parent);
-    element('p','Remaining budget: ' + usd.format((cents(budget) - cents(cost)) / 100),parent);
+      (result.ounces !== null ? ' · ' + ounces.format(result.ounces) + ' fine troy oz' : ''),parent);
+    element('p','Mandatory fees: ' + usd.format(result.fees) + ' · Total acquisition cost: ' + usd.format(cost),parent);
+    element('p','Remaining budget: ' + usd.format(result.remaining),parent);
     if (max) premium(parent,item,cost,'All-in premium',max);
   }
   function renderManual(output,line,item,state,quote,payment,past) {
@@ -638,7 +815,7 @@
         field(line,'weight').value = '';
       }
       sync();
-    } else if (event.target.matches('input[name="pc-mode"],input[name="pc-timing"],#pc-payment')) sync();
+    } else if (event.target.matches('input[name="pc-mode"],input[name="pc-timing"],#pc-payment,[data-field="altKind"],[data-field="form"]')) sync();
     else if (event.target === $('lookup-line')) {
       quoteForm.reset();
       showQuoteFields();
@@ -650,8 +827,39 @@
     const line = event.target.closest('.pc-line');
     if (line && event.target.matches('[data-field="historical"],[data-field="historicalSource"]')) {
       line.dataset.reference = value(line,'metal') + ':' + value(line,'date');
+      delete line.dataset.historyProvider;
+    }
+    if (event.target.closest('#pc-quoted-price')) {
+      if (event.target.id === 'pc-quoted-unit') $('quoted-price').dataset.product = purchaseKey(product(lines()[0]));
+      renderReference();
+      return;
     }
     if (event.target.matches('input[data-field],#pc-budget,#pc-planned-quantity')) sync();
+  });
+  for (const path of root.querySelectorAll('[data-pc-path]')) {
+    path.addEventListener('click',() => {
+      const timing = path.dataset.pcPath;
+      root.querySelector('input[name="pc-mode"][value="' + (timing === 'budget' ? 'simple' : 'detailed') + '"]').checked = true;
+      root.querySelector('input[name="pc-timing"][value="' + timing + '"]').checked = true;
+      sync();
+      $('workspace').tabIndex = -1;
+      $('workspace').focus();
+    });
+  }
+  $('download-check').addEventListener('click',() => {
+    const parts = ['BQLibrary Gold & Silver Price Check',new Date().toISOString(),'Educational calculation. Prices and fees can change.'];
+    for (const id of ['spot-source','summary','search-status','coverage','dealer-results']) {
+      const section = $(id);
+      if (!section.innerText.trim()) continue;
+      parts.push(section.innerText.trim());
+      for (const linkNode of section.querySelectorAll('a[href]')) parts.push(linkNode.textContent + ': ' + linkNode.href);
+    }
+    const url = URL.createObjectURL(new Blob([parts.join('\n\n') + '\n'],{type:'text/plain;charset=utf-8'}));
+    const download = element('a',null,document.body);
+    Object.assign(download,{href:url,download:'BQLibrary-gold-price-check.txt'});
+    download.click();
+    download.remove();
+    setTimeout(() => URL.revokeObjectURL(url),1000);
   });
   $('search').addEventListener('click',getDealers);
   $('add-line').addEventListener('click',() => {
