@@ -79,3 +79,36 @@
   .pc-card{padding:9px}
   .pc-choices label{padding:8px 10px}
 }
+
+/* Gold IRA layout reconciliation — presentation only; financial computations unchanged. */
+#purchase-check .pc-choice-row{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(220px,.8fr);gap:8px;align-items:end;margin:0 0 8px}
+#purchase-check .pc-choice-row .pc-choices{margin:0}
+#purchase-check .pc-choice-row .pc-choices label{min-height:48px;padding:6px 8px;align-items:center;min-width:0}
+#purchase-check .pc-choice-row .pc-choices strong{font-size:.91rem}
+#purchase-check .pc-choice-row .pc-choices small{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+#purchase-check .pc-choice-row .pc-choice{display:flex;align-items:center;min-width:0;border:1px solid #c6d8ce;border-radius:10px;background:#fff}
+#purchase-check .pc-choice-row .pc-choice label{flex:1;border:0;background:transparent;box-shadow:none}
+#purchase-check .pc-choice-row .pc-choice:has(:checked){background:#e3f1ea;border-color:#236452;box-shadow:0 0 0 1px #236452}
+#purchase-check .pc-choice-row .pc-info{flex:none;margin-inline-end:4px}
+#purchase-check .pc-choice-row .pc-original{display:grid;grid-template-columns:1fr;gap:6px;margin:0}
+#purchase-check .pc-choice-row .pc-original .button{padding:5px 8px;min-height:44px;font-size:.84rem}
+.bql-questions{padding-block:18px}
+.bql-questions h2{margin-bottom:5px}
+.bql-questions-intro{margin:0 0 8px;font-size:.88rem;color:#496f59}
+.bql-question-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0 12px}
+.bql-question{background:#fff;border:1px solid #c6d8ce;border-radius:9px;display:flex;align-items:center;justify-content:space-between;gap:7px;min-width:0;padding:8px 10px}
+.bql-question strong{font-size:.91rem;line-height:1.3}
+.bql-question details{flex:none}
+.bql-question summary{list-style:none;cursor:pointer;border:1px solid #c6d8ce;border-radius:50%;width:34px;height:34px;display:grid;place-items:center;color:#14594b;font-weight:bold}
+.bql-question summary::-webkit-details-marker{display:none}
+.bql-question details[open]{position:relative}
+.bql-question details p{position:absolute;z-index:8;right:0;top:33px;width:min(290px,calc(100vw - 36px));background:#fff;border:1px solid #acc8b8;border-radius:7px;padding:9px;box-shadow:0 6px 18px #19382e26;font-size:.88rem;line-height:1.4}
+.bql-resource-links{display:flex;flex-wrap:wrap;gap:7px;margin:7px 0 12px}
+.bql-resource-links a{display:inline-flex;padding:7px 10px;border:1px solid #bdcec6;border-radius:7px;background:#fff;color:#14594b;font-weight:700;font-size:.84rem}
+.bql-guide-disclosure{border:1px solid #c6d8ce;border-radius:8px;padding:8px 12px;margin:0 0 10px;background:#f2f8f4}
+.bql-guide-disclosure>summary{cursor:pointer;font-weight:700;color:#14594b;min-height:34px}
+.bql-guide-disclosure>.narrow{max-width:100%;padding-top:8px}
+@media(max-width:900px){.bql-question-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:740px){#purchase-check .pc-choice-row{grid-template-columns:1fr}#purchase-check .pc-choice-row .pc-original{grid-template-columns:1fr 1fr}}
+@media(max-width:620px){#purchase-check .pc-choice-row .pc-choices{grid-template-columns:repeat(2,minmax(0,1fr))}.bql-question-grid{grid-template-columns:1fr}}
+@media(max-width:365px){#purchase-check .pc-choice-row .pc-choices label{padding:5px 4px}#purchase-check .pc-choice-row .pc-choices strong{font-size:.79rem}#purchase-check .pc-choice-row .pc-original .button{font-size:.75rem;padding:5px 4px}}
