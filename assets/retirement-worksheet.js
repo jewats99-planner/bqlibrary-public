@@ -158,6 +158,18 @@
   $('downloadFamily').addEventListener('click', () => {
     const worksheet = collectWorksheet();
     if (!$('familyPreview').hidden) renderPreview(worksheet);
+    const needsBrowserFonts = worksheet.groups.some(([, entries]) => entries.some(([, answer]) =>
+      /[^\u000a\u000d\u0020-\u007e\u00a0-\u00ff\u2018-\u201d\u2022\u2026\u20ac]/.test(answer)));
+    if (needsBrowserFonts) {
+      renderPreview(worksheet);
+      $('familyPreview').hidden = false;
+      $('previewFamily').setAttribute('aria-expanded', 'true');
+      $('familyStatus').textContent = 'Choose Save as PDF in your browser’s print dialog to keep all the characters in your answers.';
+      document.body.classList.add('print-family-worksheet');
+      window.addEventListener('afterprint', () => document.body.classList.remove('print-family-worksheet'), {once: true});
+      window.print();
+      return;
+    }
     try {
       downloadWorksheet(worksheet);
       $('familyStatus').textContent = 'Your worksheet PDF is ready.';
