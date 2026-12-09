@@ -17,7 +17,9 @@
 [data-history-status]{margin-top:5px!important}
 #purchase-check{padding-block:clamp(16px,3vw,34px);scroll-margin-top:82px;background:#f2f8f4}
 #purchase-check .pc-title{max-width:810px;margin:0 0 9px;font:normal clamp(1.65rem,3.4vw,2.6rem)/1.12 Georgia,serif;letter-spacing:-.035em}
-#purchase-check [hidden],#calculator[hidden]{display:none!important}
+#purchase-check [hidden],#calculator[hidden],#compare-dealers[hidden]{display:none!important}
+#market-prices{padding-block:clamp(16px,3vw,32px)}
+#market-prices .reference{margin-top:10px}
 #calculator,#coinResearch{scroll-margin-top:90px}
 #purchase-check fieldset{min-inline-size:0;border:0;padding:0;margin:0 0 10px}
 #purchase-check legend{padding:0;margin-bottom:4px;font-weight:750}
