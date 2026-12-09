@@ -4,27 +4,26 @@
   const root = document.getElementById('purchase-check');
   if (!root) return;
   const legacy = document.getElementById('calculator');
+  const comparison = document.getElementById('compare-dealers');
   const math = window.BQLGoldDecision;
-  let legacyTarget = null;
 
-  function requestLegacy(hash) {
+  function openLinkedTool(hash) {
     const target = document.getElementById(hash.slice(1));
-    if (!legacy.hidden) return;
-    if (!target || !legacy.contains(target)) {
-      legacyTarget = null;
-      $('legacy-note').hidden = true;
-      return;
-    }
-    legacyTarget = target;
-    $('legacy-note').hidden = false;
-    root.querySelector('input[name="pc-mode"]').focus({preventScroll:true});
-    root.scrollIntoView();
+    if (!target) return;
+    const tool = [legacy,comparison].find(section=>section.contains(target));
+    if (!tool || !tool.hidden) return;
+    tool.hidden = false;
+    requestAnimationFrame(()=>{
+      if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
+      target.focus({preventScroll:true});
+      target.scrollIntoView();
+    });
   }
   document.addEventListener('click',event => {
     const anchor = event.target.closest('a[href^="#"]');
-    if (anchor && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) requestLegacy(anchor.hash);
+    if (anchor && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) openLinkedTool(anchor.hash);
   });
-  window.addEventListener('hashchange',() => requestLegacy(location.hash));
+  window.addEventListener('hashchange',() => openLinkedTool(location.hash));
 
   let nextField = 0;
   function labelFields(container) {
@@ -239,17 +238,6 @@
   function sync() {
     const mode = choice('mode');
     const timing = choice('timing');
-    legacy.hidden = !mode;
-    if (mode && legacyTarget) {
-      const target = legacyTarget;
-      legacyTarget = null;
-      $('legacy-note').hidden = true;
-      requestAnimationFrame(() => {
-        if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
-        target.focus({preventScroll:true});
-        target.scrollIntoView();
-      });
-    }
     $('timing').hidden = !mode;
     $('workspace').hidden = !mode || !timing;
     if ($('workspace').hidden) return;
@@ -839,6 +827,8 @@
   for (const path of root.querySelectorAll('[data-pc-path]')) {
     path.addEventListener('click',() => {
       const timing = path.dataset.pcPath;
+      legacy.hidden = true;
+      comparison.hidden = true;
       root.querySelector('input[name="pc-mode"][value="' + (timing === 'budget' ? 'simple' : 'detailed') + '"]').checked = true;
       root.querySelector('input[name="pc-timing"][value="' + timing + '"]').checked = true;
       sync();
@@ -875,5 +865,11 @@
   labelFields(root);
   showQuoteFields();
   sync();
-  requestLegacy(location.hash);
+  root.addEventListener('change',event=>{
+    if(event.target.matches('input[name="pc-mode"],input[name="pc-timing"]')){
+      legacy.hidden = true;
+      comparison.hidden = true;
+    }
+  });
+  openLinkedTool(location.hash);
 })();
