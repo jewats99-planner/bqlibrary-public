@@ -284,7 +284,7 @@
   }
   function currentPrice(metal) {
     const quote = feeds[metal];
-    if (feeds.loading || !quote || Date.now() - Date.parse(quote.updatedAt) > 24 * 3600e3) return null;
+    if (feeds.loading || !math.currentQuoteOK(metal,quote)) return null;
     return quote;
   }
   function purchaseKey(item) {
@@ -339,8 +339,9 @@
     const manualReference = $('quoted-spot-source').value.trim();
     const manualSpot = manualReference && validNumber($('quoted-spot'));
     const current = currentPrice(item.metal);
-    const spot = manualSpot || current?.price;
-    const result = math.purchase({unit,fees,quantity,weight:item.weight,spot,
+    const manualEntered = $('quoted-spot').value.trim() !== '';
+    const spot = manualEntered ? (manualReference && math.spotOK(item.metal,manualSpot) ? manualSpot : null) : current?.price;
+    const result = math.purchase({unit,fees,quantity,weight:item.weight,spot,metal:item.metal,
       buyback:buybackSource ? validNumber($('quoted-buyback')) : null});
     element('h3','Your entered dealer quote',output);
     if (!result) {
@@ -354,8 +355,8 @@
     if (result.metalValue !== null) {
       element('p',usd.format(result.metalValue) + ' metal reference value · ' + signed(result.premium) +
         ' above spot (' + result.premiumPercent.toFixed(1) + '%)',output);
-      if (manualSpot) sourceLine(output,'User-entered spot reference',manualReference);
-    } else element('p','Metal reference and premium unavailable. Enter a sourced spot price or try the live feed again.',output);
+      if (manualEntered && math.spotOK(item.metal,manualSpot)) sourceLine(output,'User-entered spot reference',manualReference);
+    } else element('p','Metal reference and premium unavailable. Check the source, metal, units and supported price limits, or clear the manual price to use the live feed.',output);
     element('p','Break-even requires ' + usd.format(result.breakEven) + ' in net resale proceeds.',output);
     if (result.buybackGap !== null) {
       sourceLine(output,'User-entered written buyback evidence',buybackSource);
@@ -464,7 +465,7 @@
       const sameReference = line.dataset.reference === item.metal + ':' + purchaseDate;
       const now = currentPrice(item.metal);
       const amounts = {paid:number(line,'paid'),
-        then:weight && purchaseDate && field(line,'date').validity.valid && sameReference && datedSpot && datedSource ? weight * datedSpot : null,
+        then:weight && purchaseDate && field(line,'date').validity.valid && sameReference && math.spotOK(item.metal,datedSpot) && datedSource ? weight * datedSpot : null,
         now:weight && now ? weight * now.price : null};
       element('h3',item.description || 'Invoice item ' + (index + 1),output);
       const compare = element('div',null,output,'pc-grid pc-invoice-results');
@@ -517,7 +518,7 @@
     return age >= -5 * 60e3 && age <= 120 * 60e3;
   };
   function priceResponse(data,item) {
-    const validProduct = data.product?.slug === item.sku && data.product?.metal === item.metal && data.product.troy_oz === item.weight;
+    const validProduct = data?.product?.slug === item.sku && data.product?.metal === item.metal && data.product.troy_oz === item.weight;
     const credit = https(data.source_url);
     if (!validProduct || !credit || credit.origin !== sourceUrl || !recent(data.data_as_of) ||
         data.freshness?.prices_stale !== false || !recent(data.freshness.prices_asof) ||
@@ -535,9 +536,9 @@
       checked.add(key);
       const url = https(row.dealer_url);
       const identity = url && url.hostname.replace(/^www\./,'') + url.pathname.replace(/\/$/,'');
-      if (!catalog[item.sku].urls.includes(identity) || row.stock_status !== 'in_stock') continue;
-      if (!Number.isFinite(row.price_usd) || row.price_usd <= 0 || row.payment_basis !== 'check_or_wire') continue;
-      if (!entries.has(key)) entries.set(key,{row,url:url.href});
+      if (!url || url.port || url.search || url.hash || !catalog[item.sku].urls.includes(identity) || row.stock_status !== 'in_stock' || key === 'agatemetals') continue;
+      if (!math.advertisedPriceOK(item.metal,item.weight,row.price_usd) || row.payment_basis !== 'check_or_wire') { unavailable.add(key); checked.delete(key); continue; }
+      if (!entries.has(key)) entries.set(key,{row:{...row,card_price_usd:math.advertisedPriceOK(item.metal,item.weight,row.card_price_usd)?row.card_price_usd:null},url:url.href});
     }
     for (const row of data.dealers_unavailable) {
       if (typeof row.dealer !== 'string' || !dealerKey(row.dealer)) continue;
@@ -548,7 +549,7 @@
       } else unavailable.add(key);
     }
     for (const key of checked) unavailable.delete(key);
-    return {checked,unavailable,soldOut,entries,credit:credit.href,asOf:data.data_as_of};
+    return {checked,unavailable,soldOut,entries,credit:credit.href,asOf:data.data_as_of,pricesAsOf:data.freshness.prices_asof};
   }
   async function getDealers() {
     const line = activeLine();
@@ -572,7 +573,8 @@
     if (activeLine() === line && stateFor(line,product(line)) === state) renderDealers();
   }
   function visibleRetail(entry,payment) {
-    return payment === 'card' ? entry.row.card_price_usd : payment === 'bank' ? entry.row.price_usd : null;
+    const price=payment === 'card' ? entry.row.card_price_usd : payment === 'bank' ? entry.row.price_usd : null;
+    return typeof price === 'number' && Number.isFinite(price) && price >= 0.01 && price <= 100000000 ? price : null;
   }
   function coverage(output,retail,buyback,checked,unavailable,looked) {
     output.replaceChildren();
@@ -596,6 +598,15 @@
     if (warning) element('p',warning + 'Counts cover accessible sources and records. Missing matches do not determine the item’s value or whether it can be sold.',output,'pc-warning');
   }
 
+  let renderedFreshness = '';
+  function freshnessSignature() {
+    const line = activeLine();
+    if (!line || $('workspace').hidden) return '';
+    const data = stateFor(line,product(line)).lookup?.data;
+    if (!data) return '';
+    return JSON.stringify([recent(data.asOf),recent(data.pricesAsOf),
+      [...data.entries.values()].map(entry=>recent(entry.row.checked))]);
+  }
   function renderDealers() {
     const line = activeLine();
     if (!line || $('workspace').hidden) return;
@@ -604,7 +615,8 @@
     const past = choice('timing') === 'past';
     const payment = past ? 'bank' : $('payment').value;
     const lookup = state.lookup;
-    const live = lookup?.data;
+    renderedFreshness = freshnessSignature();
+    const live = lookup?.data && recent(lookup.data.asOf) && recent(lookup.data.pricesAsOf) ? lookup.data : null;
     const status = $('search-status');
     status.replaceChildren();
     $('search').disabled = !item.sku || lookup?.status === 'loading';
@@ -613,7 +625,7 @@
     if (!item.sku) status.textContent = 'Automatic lookup is unavailable for this product. Choose a supported catalog variant or enter independently sourced quotes.';
     else if (!lookup) status.textContent = 'Ready to request current advertised prices for the selected variant.';
     else if (lookup.status === 'loading') status.textContent = 'Requesting current dealer prices…';
-    else if (lookup.status === 'failed') status.textContent = 'Dealer feed unavailable or out of date. This search could not establish which dealers have matches. You can enter written dealer quotes below.';
+    else if (lookup.status === 'failed' || !live) status.textContent = 'Dealer feed unavailable or out of date. This search could not establish which dealers have matches. You can enter written dealer quotes below.';
     else {
       link(status,'Data by Bullion Price Check',live.credit);
       element('span',' · Feed as of ' + dateTime.format(new Date(live.asOf)) +
@@ -622,7 +634,7 @@
     }
     const checked = new Set(live?.checked);
     const unavailable = new Set(live?.unavailable);
-    if (lookup?.status === 'failed') unavailable.add('provider:bullionpricecheck');
+    if (lookup?.status === 'failed' || (lookup?.status === 'complete' && !live)) unavailable.add('provider:bullionpricecheck');
     const retail = new Set();
     const buyback = new Set();
     const output = $('dealer-results');
@@ -837,6 +849,7 @@
     });
   }
   $('download-check').addEventListener('click',() => {
+    renderReference();renderDealers();
     const parts = ['BQLibrary Gold & Silver Price Check',new Date().toISOString(),'Educational calculation. Prices and fees can change.'];
     for (const id of ['spot-source','summary','search-status','coverage','dealer-results']) {
       const section = $(id);
@@ -861,6 +874,11 @@
     feeds = event.detail;
     sync();
   });
+  function expireDealerView() {
+    if (renderedFreshness !== freshnessSignature()) renderDealers();
+  }
+  setInterval(expireDealerView,30000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)expireDealerView();});
   addLine();
   labelFields(root);
   showQuoteFields();

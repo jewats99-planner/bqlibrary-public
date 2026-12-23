@@ -4,19 +4,22 @@
   const money=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:2}).format(n);
   const percent=n=>new Intl.NumberFormat('en-US',{style:'percent',maximumFractionDigits:1}).format(n);
   const feeds={gold:null,silver:null};
+  const math=window.BQLGoldDecision;
   let requestId=0, exampleActive=false;
   const productFields=['productType','productName','productMaker','productYear','productCondition'];
   function show(id,visible){$(id).classList.toggle('hidden',!visible);}
   function selectedOunces(){let v=$('ounces').value;if(v==='unknown')return NaN;return v==='other'?Number($('otherOunces').value):Number(v);}
-  function marketSpot(){return feeds[$('metal').value];}
+  function marketSpot(){const metal=$('metal').value;return math.currentQuoteOK(metal,feeds[metal])?feeds[metal]:null;}
   function dateStr(iso){try{return new Date(iso).toLocaleString(undefined,{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});}catch(e){return iso;}}
   function effectiveSpot(){
-    if($('timing').value==='past'||$('manualSpot').checked||!marketSpot()){return Number($('spot').value);}
+    if($('timing').value==='past'||$('manualSpot').checked||(!marketSpot()&&!$('spot').readOnly)){return Number($('spot').value);}
     const q=marketSpot();return q?Number(q.price.toFixed(2)):NaN;
   }
   function refreshControls(){
     const old=$('timing').value==='past';
-    const manual=old||$('manualSpot').checked||!marketSpot();
+    const quote=marketSpot();
+    if (!old && !$('manualSpot').checked && !quote && $('spot').readOnly) $('spot').value='';
+    const manual=old||$('manualSpot').checked||!quote;
     $('manualLabel').classList.toggle('hidden',old);
     $('manualSpot').disabled=old;
     $('spot').readOnly=!manual;
@@ -67,8 +70,8 @@
     if(!Number.isSafeInteger(qty)||qty<=0){clearResults('Enter how many items are in the offer (a whole number).');return;}
     if(!Number.isFinite(ounces)||ounces<0.0001){clearResults('Enter at least 0.0001 troy ounce of pure metal per item. If you are unsure, choose “I don’t know.”');return;}
     if(ounces>32.151){clearResults('That amount of metal per coin is unusually large. For standard gold/silver coins, the weight is often 1, ½, ¼ or ⅒ troy ounce — not a dollar amount. Please check the coin’s fine-metal content on written product information. This calculator does not evaluate oversized specialty coins above one kilogram.');return;}
-    if(!Number.isFinite(spot)||spot<0.01||$('spot').value.trim()===''){
-      clearResults($('timing').value==='past'?'Enter the metal reference price for the date you originally bought the items.':'A current metal reference price is needed. If loading fails, check a trusted source and enter it manually.');return;
+    if(!math.spotOK($('metal').value,spot)||$('spot').value.trim()===''){
+      clearResults(Number.isFinite(spot)&&spot>0?'Reference price outside supported sanity limits. Check the metal, units and independent price source.':$('timing').value==='past'?'Enter the metal reference price for the date you originally bought the items.':'A current metal reference price is needed. If loading fails, check a trusted source and enter it manually.');return;
     }
     if(rawPrice===''||!Number.isFinite(price)||price<0.01){clearResults('Enter the price that the seller is asking for the item or group of items.');return;}
     if($('fees').validity.badInput||!Number.isFinite(fees)||fees<0){clearResults('Enter a non-negative amount for upfront charges, or leave it blank.');return;}
@@ -100,12 +103,10 @@
   }
   async function getPrice(metal){
     const symbol=metal==='gold'?'XAU':'XAG';
-    const response=await fetch('https://api.gold-api.com/price/'+symbol,{signal:AbortSignal.timeout(8000)});
+    const response=await fetch('https://api.gold-api.com/price/'+symbol,{signal:AbortSignal.timeout(8000),credentials:'omit',referrerPolicy:'no-referrer'});
     if(!response.ok)throw Error('Feed unavailable');
     const data=await response.json();
-    if(data.symbol!==symbol||data.currency!=='USD'||typeof data.price!=='number'||!Number.isFinite(data.price)||data.price<0.01||!data.updatedAt)throw Error('Unverified price response');
-    const age=Date.now()-Date.parse(data.updatedAt);
-    if(!Number.isFinite(age)||age>24*3600e3||age< -10*60e3)throw Error('Price appears stale or incorrectly dated');
+    if(data?.symbol!==symbol||data?.currency!=='USD'||!math.currentQuoteOK(metal,data))throw Error('Unverified, stale or out-of-range price response');
     return{price:Number(data.price),updatedAt:data.updatedAt};
   }
   async function refresh(){
@@ -167,5 +168,18 @@
     exampleActive=false;
     $('spot').value='';$('price').value='';$('buyback').value='';$('fees').value='';refreshControls();
   },0));
+  function expireQuotes(){
+    let expired=false;
+    for(const metal of ['gold','silver']){
+      if(feeds[metal]&&!math.currentQuoteOK(metal,feeds[metal])){
+        feeds[metal]=null;expired=true;
+        $(metal+'Live').textContent='Not available';
+        $(metal+'Time').textContent='Quote expired — refresh or enter a verified reference';
+      }
+    }
+    if(expired){refreshControls();document.dispatchEvent(new CustomEvent('bql-metal-prices',{detail:{...feeds}}));}
+  }
+  setInterval(expireQuotes,30000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)expireQuotes();});
   refreshControls();refresh();
 })();

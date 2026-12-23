@@ -7,6 +7,24 @@
   const maxDollars = 100000000;
   const maxItems = 1000000;
   const symbols = {gold:'XAU', silver:'XAG'};
+  // Deliberately broad sanity limits, not forecasts or market valuations.
+  // Values outside these bounds require a future reviewed configuration change.
+  const maxSpot = Object.freeze({gold:100000,silver:10000});
+  function spotOK(metal,price) {
+    return Object.hasOwn(maxSpot,metal) && typeof price === 'number' &&
+      Number.isFinite(price) && price >= 0.01 && price <= maxSpot[metal];
+  }
+  function currentQuoteOK(metal,quote,now = Date.now()) {
+    if (!quote || !spotOK(metal,quote.price) || typeof quote.updatedAt !== 'string' ||
+        !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(quote.updatedAt)) return false;
+    const age = now - Date.parse(quote.updatedAt);
+    return Number.isFinite(age) && age >= -10*60e3 && age <= 24*3600e3;
+  }
+  function advertisedPriceOK(metal,weight,price) {
+    return weightOK(weight) && Object.hasOwn(maxSpot,metal) &&
+      typeof price === 'number' && Number.isFinite(price) && price >= 0.01 &&
+      price <= Math.min(maxDollars,maxSpot[metal]*weight*20);
+  }
 
   // Convert decimal amounts to cents before multiplying. In budget comparisons
   // income rounds down and charges round up, including fractional-cent quotes.
@@ -36,13 +54,15 @@
       remaining:dollars(available - total), ounces:weightOK(weight) ? quantity * weight : null,
     };
   }
-  function purchase({unit, fees, quantity, weight, spot, buyback}) {
+  function purchase({unit, fees, quantity, weight, spot, buyback, metal}) {
     const unitCents = cents(unit,true), feeCents = cents(fees,true), resale = cents(buyback);
     if (!unitCents || feeCents === null || !quantity || !countOK(quantity) || !weightOK(weight)) return null;
     const exact = unitCents * BigInt(quantity) + feeCents;
     if (exact > BigInt(Number.MAX_SAFE_INTEGER)) return null;
     const cost = dollars(exact), ounces = quantity * weight;
-    const metalValue = Number.isFinite(spot) && spot > 0 ? spot * ounces : null;
+    const validSpot = metal === undefined ? (spotOK('gold',spot) || spotOK('silver',spot)) : spotOK(metal,spot);
+    const value = validSpot ? spot * ounces : null;
+    const metalValue = value !== null && Number.isFinite(value) && value <= Number.MAX_SAFE_INTEGER / 100 ? value : null;
     return {
       cost, ounces, fees:dollars(feeCents), breakEven:cost,
       metalValue, premium:metalValue === null ? null : cost - metalValue,
@@ -79,9 +99,9 @@
     const entry = data.data[0];
     if (entry.isMarketClosed === true || entry.isCalculatedFallback === true) return {status:'closed'};
     if (entry.isMarketClosed !== false || entry.isCalculatedFallback !== false ||
-        ![entry.minimum,entry.average,entry.maximum].every(value => Number.isFinite(value) && value > 0 && value <= maxDollars) ||
+        ![entry.minimum,entry.average,entry.maximum].every(value => spotOK(metal,value)) ||
         entry.minimum > entry.average || entry.average > entry.maximum) return {status:'invalid'};
     return {status:'ok',price:entry.average,date:requested};
   }
-  return {affordability,purchase,historicalAlternative,historicalObservation,calendarDate,symbols};
+  return {affordability,purchase,historicalAlternative,historicalObservation,calendarDate,symbols,spotOK,currentQuoteOK,advertisedPriceOK};
 });
