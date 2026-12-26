@@ -1,3 +1,4 @@
+/*! Copyright © 2026 Jonathan Watson — BQLibrary.org. Original materials reserved; see LICENSE.txt. Third-party licenses remain applicable. */
 (() => {
   'use strict';
 
