@@ -57,13 +57,72 @@
       ['Deuteronomy 24:1–4', 'This law addresses a particular case in ancient Israel. A woman’s first husband cannot remarry her after she has married another man and that second marriage has ended. The passage regulates that situation and provides background for the question about Moses in Matthew 19.'],
       ['1 Corinthians 7:10–16', 'Paul writes to the church in Corinth about separation and marriages in which one spouse is a believer and the other is not. He encourages spouses to remain together when willing and addresses what happens when an unbelieving spouse chooses to leave.'],
     ], 'Start with the question Jesus is answering, then read the law his questioners bring up. Paul addresses a different situation in a particular church. Together the passages show why it matters to read each teaching in context. Christians differ on how some of these passages apply to divorce and remarriage. If the question is personal, consider talking with a trusted pastor or counselor who understands your situation.'],
+    ["Why does God allow suffering?", [
+      ["Romans 8:18–25", "Paul describes creation groaning under suffering while awaiting renewal. His words place present pain alongside future hope."],
+      ["John 9:1–3", "The disciples assume blindness must be punishment for sin. Jesus challenges that assumption in this particular encounter."],
+      ["2 Corinthians 4:16–18", "Paul writes from experience of affliction and contrasts present troubles with God's lasting promises."],
+    ], "These passages do not explain every hardship. They challenge easy blame, acknowledge suffering, and invite reflection on hope."],
+    ["What does it mean to be saved?", [
+      ["Ephesians 2:8–10", "Paul describes salvation as God's gracious gift received through faith, followed by a life of good works."],
+      ["John 3:16–18", "In the account of Jesus and Nicodemus, God's love and the invitation to believe in his Son are central."],
+      ["Romans 10:9–13", "Paul speaks of confessing Jesus as Lord, believing in his resurrection, and calling upon the Lord."],
+    ], "These passages introduce grace, faith, and response to Christ. Read their surrounding chapters; Christians differ on some details of salvation."],
+    ["How can I know God loves me?", [
+      ["Romans 5:6–8", "Paul points to Christ's death for sinners as a demonstration of God's love."],
+      ["1 John 4:9–10", "John says God initiated love by sending his Son, then calls believers to love one another."],
+      ["Psalm 103:8–13", "The psalm praises God's compassion and mercy, using the image of a caring father."],
+    ], "These writers point to God's actions and character rather than relying only on how loved we feel."],
+    ["What should I do when I struggle with doubt?", [
+      ["Mark 9:20–24", "A father asks Jesus for help while admitting that he struggles to believe."],
+      ["John 20:24–29", "Thomas seeks evidence of the resurrection; his encounter with Jesus leads to a confession of faith."],
+      ["James 1:5–8", "James encourages believers facing trials to ask God for wisdom and to seek steadiness."],
+    ], "Doubt can take different forms. These accounts invite honest reflection without assuming that every question has the same cause."],
+    ["How can I resist temptation?", [
+      ["1 Corinthians 10:12–13", "Paul cautions against overconfidence and speaks of God's faithfulness amid temptation."],
+      ["James 1:12–15", "James traces how desire can grow into wrongdoing and distinguishes temptation from God's character."],
+      ["Matthew 4:1–11", "Jesus responds to temptation in the wilderness through obedience and Scripture."],
+    ], "Consider the roles of humility, desire, and Scripture. Read each passage in context rather than expecting an effortless formula."],
+    ["What does the Bible say about anger?", [
+      ["James 1:19–20", "James urges his readers to listen quickly, speak slowly, and be slow to anger."],
+      ["Ephesians 4:25–32", "Paul warns against harmful responses to anger and calls the church toward kindness and forgiveness."],
+      ["Proverbs 15:1", "This proverb contrasts gentle speech with words that intensify conflict."],
+    ], "The passages focus on how anger shapes words and actions, not merely on whether someone feels angry."],
+    ["What does it mean to love my neighbor?", [
+      ["Luke 10:25–37", "Jesus tells the parable of the Good Samaritan in response to a question about who is a neighbor."],
+      ["Mark 12:28–34", "Jesus identifies love for God and neighbor as central commandments."],
+      ["1 John 3:16–18", "John says love should be shown in practical actions, especially toward people in need."],
+    ], "These passages invite us to examine how love becomes mercy, service, and concrete care."],
+    ["What does the Bible say about judging others?", [
+      ["Matthew 7:1–5", "Jesus warns against hypocritical judgment and calls for self-examination."],
+      ["John 7:24", "Jesus tells his listeners not to judge merely by appearances but to judge rightly."],
+      ["Romans 14:1–13", "Paul addresses disputes among believers and warns against contempt and condemnation."],
+    ], "Read these texts together to distinguish unfair condemnation from thoughtful discernment."],
+    ["How can I recognize false teaching?", [
+      ["Acts 17:10–12", "The Bereans examine the Scriptures to test what Paul teaches."],
+      ["1 John 4:1–6", "John urges believers to test spiritual claims, focusing on what they confess about Jesus Christ."],
+      ["2 Timothy 3:14–17", "Timothy is encouraged to continue in Scripture, which equips believers for teaching and correction."],
+    ], "These passages encourage careful examination and familiarity with Scripture, rather than uncritical acceptance of any speaker."],
+    ["What does the Bible teach about life after death?", [
+      ["John 11:25–26", "While Martha mourns Lazarus, Jesus speaks of himself as the resurrection and the life."],
+      ["1 Corinthians 15:20–26", "Paul connects Jesus's resurrection with the promised resurrection of those who belong to him."],
+      ["Revelation 21:1–5", "John describes God's renewed creation and the end of death, mourning, and pain."],
+    ], "These are starting points for exploring resurrection and God's promised renewal, not an exhaustive account of the afterlife."],
   ];
 
   const get = id => document.getElementById(id);
   const topic = get('studyTopic');
   const passages = get('studyPassages');
 
-  topics.forEach(([name], index) => topic.add(new Option(name, String(index))));
+  const groups = [
+    ["Life's Questions", [0,1,2,3,4,5,6,7,8,9,10,11,14,15,16,17]],
+    ["Understanding the Christian Faith", [12,13,18,19,20]],
+  ];
+  for (const [label, indices] of groups) {
+    const group = document.createElement('optgroup');
+    group.label = label;
+    for (const index of indices) group.appendChild(new Option(topics[index][0], String(index)));
+    topic.appendChild(group);
+  }
   topic.addEventListener('change', () => {
     const study = topic.value === '' ? null : topics[topic.value];
     get('preparedStudy').classList.toggle('hidden', !study);
