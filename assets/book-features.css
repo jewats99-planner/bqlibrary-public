@@ -36,3 +36,15 @@
   .bq-book-art, .bq-book-image { max-width: 112px; }
   .bq-book-art { min-height: 142px; }
 }
+
+/* Compact placement within an existing resource callout or story. */
+.bq-book-feature--inset { grid-template-columns: minmax(0,110px) minmax(0,1fr); gap: 16px; padding: 16px; }
+.bq-book-feature--inset .bq-book-heading { font-size: 22px; }
+.bq-book-feature--inset .bq-book-art { min-height: 156px; padding: 12px 9px; }
+.bq-book-feature--inset .bq-book-art strong { font-size: 19px; }
+.bq-book-feature--inset .bq-book-image { max-width: 110px; }
+.bq-book-feature--inset .bq-book-actions { align-items: stretch; }
+@media (max-width: 760px) {
+ .bq-book-feature--inset { grid-template-columns: 1fr; }
+ .bq-book-feature--inset .bq-book-art { max-width: 110px; }
+}
