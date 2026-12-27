@@ -48,3 +48,10 @@
  .bq-book-feature--inset { grid-template-columns: 1fr; }
  .bq-book-feature--inset .bq-book-art { max-width: 110px; }
 }
+
+/* Retirement cover — fit the approved thumbnail without cropping. */
+.bq-book-feature--inset.bq-book-feature--retirement { grid-template-columns: minmax(0,136px) minmax(0,1fr); }
+.bq-book-feature--inset.bq-book-feature--retirement .bq-book-image { width: 100%; height: auto; max-width: 136px; max-height: 204px; object-fit: contain; }
+@media (max-width: 760px) {
+ .bq-book-feature--inset.bq-book-feature--retirement { grid-template-columns: 1fr; }
+}
