@@ -287,6 +287,15 @@
     if (feeds.loading || !math.currentQuoteOK(metal,quote)) return null;
     return quote;
   }
+  // Resolve one reference for the written quote and all of its budget calculations.
+  // An invalid manual reference must not silently fall back to the live feed.
+  function writtenQuoteReference(item) {
+    const manual = $('quoted-spot').value.trim() !== '';
+    const source = $('quoted-spot-source').value.trim();
+    const entered = validNumber($('quoted-spot'));
+    if (manual) return {manual,source,price:source && math.spotOK(item.metal,entered) ? entered : null};
+    return {manual:false,source:'Gold API live reference',price:currentPrice(item.metal)?.price ?? null};
+  }
   function purchaseKey(item) {
     return JSON.stringify([item.sku,item.terms,item.weight]);
   }
@@ -323,7 +332,7 @@
         ' fine troy oz relative to the original product.',parent);
     }
   }
-  function renderWrittenQuote(output,line,item,budget) {
+  function renderWrittenQuote(output,line,item,budget,reference) {
     const entry = $('quoted-price');
     const keyed = entry.dataset.product;
     const unit = validNumber($('quoted-unit'));
@@ -336,11 +345,7 @@
     const quantity = validNumber($('quoted-count'));
     const source = $('quoted-source').value.trim();
     const buybackSource = $('quoted-buyback-source').value.trim();
-    const manualReference = $('quoted-spot-source').value.trim();
-    const manualSpot = manualReference && validNumber($('quoted-spot'));
-    const current = currentPrice(item.metal);
-    const manualEntered = $('quoted-spot').value.trim() !== '';
-    const spot = manualEntered ? (manualReference && math.spotOK(item.metal,manualSpot) ? manualSpot : null) : current?.price;
+    const {price:spot,manual,source:referenceSource} = reference;
     const result = math.purchase({unit,fees,quantity,weight:item.weight,spot,metal:item.metal,
       buyback:buybackSource ? validNumber($('quoted-buyback')) : null});
     element('h3','Your entered dealer quote',output);
@@ -355,14 +360,15 @@
     if (result.metalValue !== null) {
       element('p',usd.format(result.metalValue) + ' metal reference value · ' + signed(result.premium) +
         ' above spot (' + result.premiumPercent.toFixed(1) + '%)',output);
-      if (manualEntered && math.spotOK(item.metal,manualSpot)) sourceLine(output,'User-entered spot reference',manualReference);
+      element('p','Spot used for this quote: ' + usd.format(spot) + ' per fine troy oz (' + (manual ? 'manual reference' : 'live reference') + ').',output);
+      if (manual) sourceLine(output,'User-entered spot reference',referenceSource);
     } else element('p','Metal reference and premium unavailable. Check the source, metal, units and supported price limits, or clear the manual price to use the live feed.',output);
     element('p','Break-even requires ' + usd.format(result.breakEven) + ' in net resale proceeds.',output);
     if (result.buybackGap !== null) {
       sourceLine(output,'User-entered written buyback evidence',buybackSource);
       element('p','Acquisition cost minus documented net buyback: ' + signed(result.buybackGap),output);
     } else element('p','Buyback spread needs a dated written quote for the same items and quantity.',output);
-    if (budget !== null) affordability(output,item,unit,fees,quantity);
+    if (budget !== null) affordability(output,item,unit,fees,quantity,reference);
     const isBudget = choice('timing') === 'budget';
     const budgetQuote = isBudget ? math.affordability({budget,unit,fees,limit:quantity,weight:item.weight}) : null;
     renderAlternative(output,line,isBudget ? budget : result.cost,isBudget ? budgetQuote?.ounces ?? null : result.ounces);
@@ -443,13 +449,19 @@
     $('download-check').hidden = false;
     if (choice('timing') !== 'past') {
       const budget = validNumber($('budget'));
-      const quote = currentPrice(product(lines()[0]).metal);
-      element('h3','What your budget represents at spot',output);
-      element('p',budget && quote
-        ? ounces.format(budget / quote.price) + ' fine troy ounces at spot for ' + usd.format(budget) + '.'
-        : 'Enter a budget and choose a metal with an available spot price.',output);
-      element('p','This is a theoretical weight before premiums and fees. Whole-item comparisons use dealer quotes below.',output,'fine');
-      renderWrittenQuote(output,lines()[0],product(lines()[0]),budget);
+      const line = lines()[0], item = product(line);
+      const reference = writtenQuoteReference(item);
+      // Do not apply a manual reference associated with a different product.
+      const matching = $('quoted-price').dataset.product === purchaseKey(item);
+      const usable = reference.manual && !matching ? null : reference.price;
+      element('h3','What your budget represents at ' + (reference.manual ? 'the manual spot reference' : 'live spot'),output);
+      element('p',budget !== null && usable !== null
+        ? ounces.format(budget / usable) + ' fine troy ounces at ' + usd.format(usable) + ' per fine troy oz for ' + usd.format(budget) + '.'
+        : reference.manual
+          ? 'Enter a budget, confirm the exact product and quote, and provide a valid manual spot price and source.'
+          : 'Enter a budget and choose a metal with an available spot price.',output);
+      element('p','This is a theoretical weight before premiums and fees. The separate dealer listings use live spot references.',output,'fine');
+      renderWrittenQuote(output,line,item,budget,reference);
       element('p','Metal content is one reference point. Seek a qualified numismatic appraisal for a collectible or graded coin when its market value matters.',output,'fine');
       return;
     }
@@ -703,13 +715,17 @@
     label.htmlFor = input.id;
     return input;
   }
-  function premium(parent,item,price,label,quantity = 1) {
-    const spot = currentPrice(item.metal);
-    const melt = spot && item.weight && quantity * item.weight * spot.price;
-    if (!melt) return;
-    element('p',label + ': ' + signed(price - melt) + ' (' + ((price / melt - 1) * 100).toFixed(1) + '%)',parent);
+  function premium(parent,item,price,label,quantity = 1,reference = null) {
+    const spot = reference ? reference.price : currentPrice(item.metal)?.price;
+    const basis = reference?.manual ? 'manual quote spot' : 'live spot';
+    const melt = math.spotOK(item.metal,spot) && item.weight && quantity * item.weight * spot;
+    if (!melt) {
+      if (reference) element('p',label + ' unavailable: supply a valid ' + basis + ' reference.',parent,'fine');
+      return;
+    }
+    element('p',label + ' (' + basis + '): ' + signed(price - melt) + ' (' + ((price / melt - 1) * 100).toFixed(1) + '%)',parent);
   }
-  function affordability(parent,item,price,fees,limit) {
+  function affordability(parent,item,price,fees,limit,reference = null) {
     const budget = validNumber($('budget'));
     if (fees === null || limit === null) {
       element('p','Budget comparison needs a budget, confirmed fees (including zero) and the quantity covered.',parent,'fine');
@@ -731,7 +747,7 @@
       (result.ounces !== null ? ' · ' + ounces.format(result.ounces) + ' fine troy oz' : ''),parent);
     element('p','Mandatory fees: ' + usd.format(result.fees) + ' · Total acquisition cost: ' + usd.format(cost),parent);
     element('p','Remaining budget: ' + usd.format(result.remaining),parent);
-    if (max) premium(parent,item,cost,'All-in premium',max);
+    if (max) premium(parent,item,cost,'All-in premium',max,reference);
   }
   function renderManual(output,line,item,state,quote,payment,past) {
     const box = element('article',null,output,'pc-quote');
