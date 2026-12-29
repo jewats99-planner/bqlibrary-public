@@ -1,4 +1,4 @@
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 import datetime,time,json,os
 now=datetime.datetime.now(datetime.timezone.utc).isoformat()
 with sync_playwright() as p:
@@ -17,7 +17,7 @@ with sync_playwright() as p:
   else:route.continue_()
  page.route('**/*',external)
  page.goto('http://localhost:8765/gold-ira/')
- page.wait_for_function("document.querySelector('#goldLive').textContent.includes('2,000')")
+ expect(page.locator("#goldLive")).to_contain_text("2,000")
  assert page.locator('#calculator').is_hidden()
  page.locator('[data-pc-path=plan]').click()
  line=page.locator('.pc-line').first
@@ -80,9 +80,10 @@ with sync_playwright() as p:
  page.locator('[data-pc-path=plan]').click();f('metal').select_option('gold');f('catalog').select_option('american-gold-eagle-1oz')
  page.unroute('**/*',external)
  page.route('**/api/v1/prices/**',lambda r:r.fulfill(status=503,headers={'access-control-allow-origin':'*'}))
- page.locator('#pc-search').click();page.wait_for_function("document.querySelector('#pc-search-status').innerText.includes('could not be verified')")
+ page.locator('#pc-search').click();expect(page.locator("#pc-search-status")).to_contain_text("could not be verified", timeout=12000)
  assert page.locator('#pc-dealer-leads a').count()>=3
  print('PASS failing provider retains dealer links')
+ info=page.locator('#pc-provider-note .pc-info > summary');info.click();expect(page.locator('#pc-provider-note .pc-info')).to_have_attribute('open','');page.keyboard.press('Escape');expect(page.locator('#pc-provider-note .pc-info')).not_to_have_attribute('open','');print('PASS info disclosure keyboard Escape')
  for width in [320,390,768,1440]:
   page.set_viewport_size({'width':width,'height':900})
   page.wait_for_timeout(50)
