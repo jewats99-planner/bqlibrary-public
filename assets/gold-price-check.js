@@ -200,7 +200,9 @@
     const metal = value(line,'metal');
     const details = !item && choice('mode') === 'detailed'
       ? ['mint','year','condition','size','purity','form'].map(key => value(line,key)).filter(Boolean) : [];
-    return {sku, providerSku:item?.providerSku || (item?.urls ? sku : null), description, metal, weight:number(line,'weight'),
+    const fineWeight=number(line,'weight');
+    const verifiedVariant=item && fineWeight !== null && Math.abs(fineWeight-item.weight)<0.00000001;
+    return {sku, providerSku:verifiedVariant ? (item.providerSku || (item.urls ? sku : null)) : null, description, metal, weight:fineWeight,
       terms:description ? [description,...details,metal].join(' ') : ''};
   }
   function addLine() {
