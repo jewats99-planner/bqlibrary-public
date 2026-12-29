@@ -5,6 +5,7 @@
   const percent=n=>new Intl.NumberFormat('en-US',{style:'percent',maximumFractionDigits:1}).format(n);
   const feeds={gold:null,silver:null};
   const math=window.BQLGoldDecision;
+  const catalog=window.BQLBullionCatalog;
   let requestId=0, exampleActive=false;
   const productFields=['productType','productName','productMaker','productYear','productCondition'];
   function show(id,visible){$(id).classList.toggle('hidden',!visible);}
@@ -40,7 +41,7 @@
     show('buybackSearch',showSearch);
     const [type,name,maker,year,condition]=productFields.map(id=>$(id).value.trim());
     const ounces=selectedOunces();
-    const identified=showSearch&&type&&name&&maker&&Number.isFinite(ounces)&&ounces>=0.0001&&ounces<=32.151;
+    const identified=showSearch&&type&&name&&maker&&Number.isFinite(ounces)&&ounces>=0.0001&&ounces<=100;
     show('buybackSearchHint',!identified);
     show('buybackLinks',Boolean(identified));
     for(const [id,terms] of [['searchBuyback','dealer buyback sell to dealer'],['searchBuybackPolicy','dealer buyback policy selling fees']]){
@@ -69,7 +70,7 @@
     if($('ounces').value==='unknown'){clearResults('First ask the seller how much actual gold or silver is in each item. You should not have to guess.');return;}
     if(!Number.isSafeInteger(qty)||qty<=0){clearResults('Enter how many items are in the offer (a whole number).');return;}
     if(!Number.isFinite(ounces)||ounces<0.0001){clearResults('Enter at least 0.0001 troy ounce of pure metal per item. If you are unsure, choose “I don’t know.”');return;}
-    if(ounces>32.151){clearResults('That amount of metal per coin is unusually large. For standard gold/silver coins, the weight is often 1, ½, ¼ or ⅒ troy ounce — not a dollar amount. Please check the coin’s fine-metal content on written product information. This calculator does not evaluate oversized specialty coins above one kilogram.');return;}
+    if(ounces>100){clearResults('That amount of metal per coin is unusually large. For standard gold/silver coins, the weight is often 1, ½, ¼ or ⅒ troy ounce — not a dollar amount. Please check the coin’s fine-metal content on written product information. This calculator does not evaluate oversized items above 100 fine troy ounces.');return;}
     if(!math.spotOK($('metal').value,spot)||$('spot').value.trim()===''){
       clearResults(Number.isFinite(spot)&&spot>0?'Reference price outside supported sanity limits. Check the metal, units and independent price source.':$('timing').value==='past'?'Enter the metal reference price for the date you originally bought the items.':'A current metal reference price is needed. If loading fails, check a trusted source and enter it manually.');return;
     }
@@ -138,6 +139,34 @@
     if($('timing').value==='today'&&!$('manualSpot').checked&&marketSpot()){$('spot').value=marketSpot().price.toFixed(2);}
     refreshControls();
   }
+  function populateLegacy() {catalog.populate($('legacyCatalog'),$('metal').value);}
+  function legacyLeads() {
+    const chosen=catalog.items[$('legacyCatalog').value];
+    const exact=chosen && $('productName').value===chosen.name && selectedOunces()===chosen.weight && $('metal').value===chosen.metal &&
+      $('productType').value===chosen.form && $('productMaker').value===chosen.maker && !$('productYear').value && !$('productCondition').value;
+    catalog.leads($('legacyDealerLeads'),exact?chosen:null);
+  }
+  function clearLegacyProduct() {
+    for(const id of productFields) $(id).value='';
+    $('ounces').value='unknown'; $('otherOunces').value='';
+    for(const id of ['price','fees','buyback']) $(id).value='';
+  }
+  $('legacyCatalog').addEventListener('change',()=>{
+    exampleActive=false;
+    clearLegacyProduct();
+    const item=catalog.items[$('legacyCatalog').value];
+    if(item) {
+      $('productType').value=item.form; $('productName').value=item.name; $('productMaker').value=item.maker;
+      $('ounces').value=[1,.5,.25,.1].includes(item.weight)?String(item.weight):'other';
+      $('otherOunces').value=String(item.weight);
+    }
+    legacyLeads();refreshControls();
+  });
+  $('metal').addEventListener('change',()=>{
+    $('legacyCatalog').value='';populateLegacy();clearLegacyProduct();legacyLeads();
+  });
+  for(const id of [...productFields,'ounces','otherOunces']) $(id).addEventListener('input',legacyLeads);
+  populateLegacy();
   for(const id of ['qty','price','fees','buyback','spot','otherOunces'])$(id).addEventListener('input',()=>{exampleActive=false;update();});
   for(const id of ['timing','metal','ounces','priceType','manualSpot'])$(id).addEventListener('change',()=>{
     exampleActive=false;
@@ -156,17 +185,18 @@
   $('refreshPrices').addEventListener('click',refresh);
   $('showExample').addEventListener('click',()=>{
     exampleActive=true;
+    $('legacyCatalog').value='';
     for(const id of productFields){
       if($(id))$(id).value='';
     }
     if($('productType'))$('productType').value='coin';
     $('timing').value='today';$('metal').value='gold';$('qty').value='2';$('ounces').value='0.5';$('priceType').value='percoin';$('price').value='2400';$('fees').value='0';$('buyback').value='';
-    $('manualSpot').checked=true;$('spot').value='2000';refreshControls();
+    $('manualSpot').checked=true;$('spot').value='2000';populateLegacy();legacyLeads();refreshControls();
   });
   $('premiumForm').addEventListener('submit',event=>event.preventDefault());
   $('premiumForm').addEventListener('reset',()=>setTimeout(()=>{
     exampleActive=false;
-    $('spot').value='';$('price').value='';$('buyback').value='';$('fees').value='';refreshControls();
+    populateLegacy();legacyLeads();$('spot').value='';$('price').value='';$('buyback').value='';$('fees').value='';refreshControls();
   },0));
   function expireQuotes(){
     let expired=false;

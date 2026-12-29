@@ -64,21 +64,21 @@
     }
     positionInfo();
   }
-  root.addEventListener('pointerover',event => {
+  document.addEventListener('pointerover',event => {
     const info = infoAt(event.target);
     if (event.pointerType === 'mouse' && info && !info.contains(event.relatedTarget)) openInfo(info);
   });
-  root.addEventListener('pointerout',event => {
+  document.addEventListener('pointerout',event => {
     if (event.pointerType === 'mouse' && activeInfo && activeInfo.contains(event.target) &&
         !activeInfo.contains(event.relatedTarget)) closeInfo();
   });
-  root.addEventListener('focusin',event => {
+  document.addEventListener('focusin',event => {
     if (event.target.matches('.pc-info > summary:focus-visible')) openInfo(event.target.parentElement);
   });
-  root.addEventListener('focusout',event => {
+  document.addEventListener('focusout',event => {
     if (activeInfo?.contains(event.target) && !activeInfo.contains(event.relatedTarget)) closeInfo();
   });
-  root.addEventListener('click',event => {
+  document.addEventListener('click',event => {
     const trigger = event.target.closest('.pc-info > summary');
     if (!trigger) return;
     event.preventDefault();
@@ -86,7 +86,7 @@
     if (info === activeInfo && event.pointerType !== 'mouse') closeInfo();
     else openInfo(info);
   });
-  root.addEventListener('toggle',event => {
+  document.addEventListener('toggle',event => {
     if (activeInfo?.contains(event.target)) positionInfo();
   },true);
   document.addEventListener('pointerdown',event => {
@@ -102,39 +102,8 @@
   window.addEventListener('resize',positionInfo);
   window.addEventListener('scroll',positionInfo,{passive:true});
 
-  // Only these confirmed dealer product URLs explicitly identify the supported
-  // bullion variants. Other variants and unfamiliar URLs stay manual.
-  const random = 'random year, ungraded bullion';
-  const catalog = {
-    'american-gold-eagle-1oz': {metal:'gold', weight:1, variant:random, name:'1 oz American Gold Eagle', urls:[
-      'mintbuilder.com/gold-coins/1-oz-american-gold-eagle-random-date',
-      'safehavenmetal.com/product/1-oz-gold-eagle-bu-year-varies',
-      'monumentmetals.com/random-date-1oz-gold-eagle.html',
-      'bullionstandard.com/metal/1-oz-gold-eagle-bu-year-varies-p',
-      'sdbullion.com/1-oz-american-gold-eagle-coin-random-year-bu',
-      'apmex.com/product/1/1-oz-gold-american-eagle-coin-random-year'
-    ]},
-    'american-silver-eagle-1oz': {metal:'silver', weight:1, variant:random, name:'1 oz American Silver Eagle', urls:[
-      'bullionstandard.com/metal/silver-american-eagle-bu-year-varies-p',
-      'safehavenmetal.com/product/silver-american-eagle-bu-year-varies',
-      'mintbuilder.com/silver-coins/1-oz-american-silver-eagle-coin-random-year',
-      'monumentmetals.com/1-oz-american-silver-eagle-bu-dates-our-choice.html',
-      'sdbullion.com/1-oz-american-silver-eagle-coins-random-year',
-      'apmex.com/product/23331/1-oz-american-silver-eagle-coin-bu-random-year'
-    ]},
-    'silver-bar-10oz-rcm': {metal:'silver',weight:10,variant:'standard bullion bar',name:'10 oz Royal Canadian Mint Silver Bar',urls:[
-      'monumentmetals.com/royal-canadian-mint-rcm-10-oz-silver-bar.html',
-      'sdbullion.com/10-oz-rcm-silver-bar-9999-fine'
-    ]},
-    'gold-bar-pamp-fortuna-1oz': {metal:'gold',weight:1,variant:'Veriscan in assay card',name:'1 oz PAMP Suisse Lady Fortuna Gold Bar',urls:[
-      'apmex.com/product/82236/1-oz-gold-bar-pamp-lady-fortuna-veriscan-in-assay'
-    ]},
-    'silver-maple-leaf-1oz-2026': {metal:'silver',weight:1,variant:'uncirculated bullion',name:'2026 1 oz Canadian Silver Maple Leaf',urls:[
-      'sdbullion.com/2026-1-oz-canadian-maple-leaf-silver-coin',
-      'summitmetals.com/products/2026-1-oz-canadian-silver-maple-leaf-bu',
-      'goldeneaglecoin.com/item/2026-silver-maple-leaf-1-oz-uncirculated'
-    ]}
-  };
+  const shared = window.BQLBullionCatalog;
+  const catalog = shared.items;
   const usd = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
   const ounces = new Intl.NumberFormat('en-US',{maximumFractionDigits:6});
   const dateTime = new Intl.DateTimeFormat('en-US',{dateStyle:'medium',timeStyle:'short'});
@@ -192,7 +161,7 @@
     const metal = value(line,'metal');
     const details = !item && choice('mode') === 'detailed'
       ? ['mint','year','condition','size','purity','form'].map(key => value(line,key)).filter(Boolean) : [];
-    return {sku, description, metal, weight:item ? item.weight : number(line,'weight'),
+    return {sku, description, metal, weight:number(line,'weight'),
       terms:description ? [description,...details,metal].join(' ') : ''};
   }
   function addLine() {
@@ -213,13 +182,8 @@
     return line;
   }
   function populateProducts(line) {
-    const select = field(line,'catalog');
-    const was = select.value;
-    select.length = 1;
-    for (const [sku,item] of Object.entries(catalog)) {
-      if (item.metal === value(line,'metal')) select.add(new Option(item.name + ' (' + item.variant + ')',sku));
-    }
-    select.value = [...select.options].some(option => option.value === was) ? was : '';
+    shared.populate(field(line,'catalog'),value(line,'metal'));
+    shared.populate(field(line,'altCatalog'),value(line,'metal'));
   }
   function activeLines() {
     const all = lines();
@@ -252,10 +216,10 @@
       line.hidden = !active.includes(line);
       const item = product(line);
       line.querySelector('legend').textContent = past ? 'Invoice item ' + (index + 1) : 'Product to compare';
-      for (const key of ['description','weight']) field(line,key).readOnly = Boolean(item.sku);
+      field(line,'description').readOnly = Boolean(item.sku);
+      field(line,'altProduct').readOnly = Boolean(value(line,'altCatalog'));
       if (item.sku) {
         field(line,'description').value = item.description;
-        field(line,'weight').value = String(item.weight);
       }
       line.querySelector('[data-detail]').hidden = !detailed || Boolean(item.sku);
       line.querySelector('[data-past]').hidden = !past;
@@ -548,14 +512,14 @@
       checked.add(key);
       const url = https(row.dealer_url);
       const identity = url && url.hostname.replace(/^www\./,'') + url.pathname.replace(/\/$/,'');
-      if (!url || url.port || url.search || url.hash || !catalog[item.sku].urls.includes(identity) || row.stock_status !== 'in_stock' || key === 'agatemetals') continue;
+      if (!url || url.port || url.search || url.hash || !catalog[item.sku].urls.includes(identity) || row.stock_status !== 'in_stock' || key === 'agatemetals') { unavailable.add(key); checked.delete(key); continue; }
       if (!math.advertisedPriceOK(item.metal,item.weight,row.price_usd) || row.payment_basis !== 'check_or_wire') { unavailable.add(key); checked.delete(key); continue; }
       if (!entries.has(key)) entries.set(key,{row:{...row,card_price_usd:math.advertisedPriceOK(item.metal,item.weight,row.card_price_usd)?row.card_price_usd:null},url:url.href});
     }
     for (const row of data.dealers_unavailable) {
       if (typeof row.dealer !== 'string' || !dealerKey(row.dealer)) continue;
       const key = dealerKey(row.dealer);
-      if (row.stock_status === 'out_of_stock' && recent(row.checked)) {
+      if (row.stock_status === 'out_of_stock' && row.row_status === 'out_of_stock' && recent(row.checked)) {
         checked.add(key);
         soldOut.add(row.dealer);
       } else unavailable.add(key);
@@ -563,10 +527,13 @@
     for (const key of checked) unavailable.delete(key);
     return {checked,unavailable,soldOut,entries,credit:credit.href,asOf:data.data_as_of,pricesAsOf:data.freshness.prices_asof};
   }
+  function supportsLookup(item) {
+    return Boolean(item.sku && catalog[item.sku]?.urls.length && catalog[item.sku].weight === item.weight);
+  }
   async function getDealers() {
     const line = activeLine();
     const item = product(line);
-    if (!item.sku) return;
+    if (!supportsLookup(item)) return;
     const state = stateFor(line,item);
     if (state.lookup?.status === 'loading') return;
     const attempt = {status:'loading'};
@@ -591,7 +558,7 @@
   function coverage(output,retail,buyback,checked,unavailable,looked) {
     output.replaceChildren();
     for (const [count,label] of [
-      [retail,'Separate dealers selling this exact product'],
+      [retail,'Dealers with verified current retail quotes'],
       [buyback,'Separate dealers with documented buyback prices'],
       [checked,'Dealer sources checked successfully'],
       [unavailable,'Sources failed or unavailable']
@@ -602,7 +569,7 @@
     }
     let warning = '';
     if (retail <= 2) warning += retail === 0
-      ? (looked ? 'No confirmed exact-product retail matches in these checks. ' : 'No exact-product retail matches recorded yet. ')
+      ? (looked ? 'No verified current retail quotes from the accessible sources. ' : 'No verified retail quotes recorded yet. ')
       : 'Limited retail coverage: only ' + retail + ' dealer' + (retail === 1 ? '' : 's') + ' found. ';
     if (buyback <= 2) warning += buyback === 0 ? 'No documented buyback sources recorded yet. '
       : 'Limited buyback coverage: only ' + buyback + ' dealer' + (buyback === 1 ? '' : 's') + ' documented. ';
@@ -631,13 +598,14 @@
     const live = lookup?.data && recent(lookup.data.asOf) && recent(lookup.data.pricesAsOf) ? lookup.data : null;
     const status = $('search-status');
     status.replaceChildren();
-    $('search').disabled = !item.sku || lookup?.status === 'loading';
+    $('search').disabled = !supportsLookup(item) || lookup?.status === 'loading';
+    shared.leads($('dealer-leads'),supportsLookup(item) || (item.sku && catalog[item.sku].weight===item.weight) ? catalog[item.sku] : null,item.terms);
     searchLink($('retail-search'),item.terms && item.terms + ' dealer retail price');
     searchLink($('buyback-search'),item.terms && item.terms + ' written dealer buyback offer');
-    if (!item.sku) status.textContent = 'Automatic lookup is unavailable for this product. Choose a supported catalog variant or enter independently sourced quotes.';
+    if (!supportsLookup(item)) status.textContent = 'Live price feed does not cover this exact variant or weight. Use the dealer links and enter a current written quote.';
     else if (!lookup) status.textContent = 'Ready to request current advertised prices for the selected variant.';
     else if (lookup.status === 'loading') status.textContent = 'Requesting current dealer prices…';
-    else if (lookup.status === 'failed' || !live) status.textContent = 'Dealer feed unavailable or out of date. This search could not establish which dealers have matches. You can enter written dealer quotes below.';
+    else if (lookup.status === 'failed' || !live) status.textContent = 'Live dealer prices could not be verified (unavailable, blocked, or stale feed). This does not mean the product is unavailable. Check the dealer links below and enter a written quote.';
     else {
       link(status,'Data by Bullion Price Check',live.credit);
       element('span',' · Feed as of ' + dateTime.format(new Date(live.asOf)) +
@@ -723,6 +691,7 @@
       if (reference) element('p',label + ' unavailable: supply a valid ' + basis + ' reference.',parent,'fine');
       return;
     }
+    element('p','Metal reference value: ' + usd.format(melt),parent);
     element('p',label + ' (' + basis + '): ' + signed(price - melt) + ' (' + ((price / melt - 1) * 100).toFixed(1) + '%)',parent);
   }
   function affordability(parent,item,price,fees,limit,reference = null) {
@@ -824,11 +793,27 @@
   });
   root.addEventListener('change',event => {
     const line = event.target.closest('.pc-line');
-    if (line && event.target.matches('[data-field="metal"]')) populateProducts(line);
-    if (line && event.target.matches('[data-field="catalog"],[data-field="metal"]')) {
-      if (!field(line,'catalog').value && field(line,'description').readOnly) {
-        field(line,'description').value = '';
-        field(line,'weight').value = '';
+    if (line && event.target.matches('[data-field="metal"],[data-field="catalog"],[data-field="altCatalog"]')) {
+      const changedMetal = event.target.matches('[data-field="metal"]');
+      const changedAlt = event.target.matches('[data-field="altCatalog"]');
+      if (changedMetal) {
+        field(line,'catalog').value = '';
+        field(line,'altCatalog').value = '';
+        populateProducts(line);
+        for (const key of ['historical','historicalSource','description','weight','mint','year','condition','size','purity','form']) field(line,key).value = '';
+        delete line.dataset.reference;
+      }
+      if (!changedAlt) {
+        const selected = catalog[value(line,'catalog')];
+        field(line,'description').value = selected ? selected.name + ' · ' + selected.variant : '';
+        field(line,'weight').value = selected ? String(selected.weight) : '';
+      }
+      if (changedMetal || changedAlt) {
+        const alt = catalog[value(line,'altCatalog')];
+        field(line,'altProduct').value = alt ? alt.name : '';
+        field(line,'altWeight').value = alt ? String(alt.weight) : '';
+        for (const key of ['altUnit','altFees','altKind','altDate','altSource']) field(line,key).value = '';
+        shared.leads(line.querySelector('[data-alt-leads]'),alt);
       }
       sync();
     } else if (event.target.matches('input[name="pc-mode"],input[name="pc-timing"],#pc-payment,[data-field="altKind"],[data-field="form"]')) sync();

@@ -70,7 +70,7 @@
     const [name, maker, metal, type, year, condition] = fields.map(id => get(id).value.trim());
     const weight = get('ounces').value;
     const ounces = Number(weight === 'other' ? get('otherOunces').value : weight);
-    const validWeight = Number.isFinite(ounces) && ounces >= 0.0001 && ounces <= 32.151;
+    const validWeight = Number.isFinite(ounces) && ounces >= 0.0001 && ounces <= 100;
     const quantity = Number(get('qty').value);
     const identified = Boolean(name && maker && type && validWeight);
     const terms = [name, maker, metal, type, validWeight ? ounces + ' fine troy oz' : '', year, condition]
