@@ -1,0 +1,21 @@
+name: Gold catalog browser QA (release branch only)
+on:
+  push:
+    branches:
+      - codex/gold-product-catalog-qa-20261229
+permissions:
+  contents: read
+jobs:
+  browser-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: |
+          python -m http.server 8765 > /tmp/qa-server.log 2>&1 &
+          python -u qa/gold-catalog-browser-test.py
